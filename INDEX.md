@@ -16,7 +16,7 @@
 | 任务特征                        | 文件                            | 状态 |
 | --------------------------- | ----------------------------- | -- |
 | 切图、散图、2x、九宫格、参数表、UI 交图、资源导出 | `design/ui-slice-handoff.md`  | 已写 |
-| 命名、文件名规范、前缀、下划线、路径约定        | `design/asset-naming.md`      | 待写 |
+| 切图包命名、交付包结构、交付清单、设计稿导出文件名   | `design/asset-naming.md`      | 已写 |
 | 锚点、边距、控件参数、引擎配置、Atlas       | `design/cocos-param-sheet.md` | 待写 |
 | 走查、还原度、像素对不齐、视觉验收           | `design/ui-walkthrough.md`    | 待写 |
 

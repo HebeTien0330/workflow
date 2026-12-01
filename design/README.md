@@ -7,7 +7,7 @@
 | 流程 | 文件 | 状态 |
 |---|---|---|
 | 切图交付 | `ui-slice-handoff.md` | 已写 |
-| 资源命名规范 | `asset-naming.md` | 待写 |
+| 设计交付命名 | `asset-naming.md` | 已写 |
 | Cocos 参数表输出 | `cocos-param-sheet.md` | 待写 |
 | 设计稿走查 | `ui-walkthrough.md` | 待写 |
 
