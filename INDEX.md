@@ -33,6 +33,7 @@
 | 任务特征 | 文件 | 状态 |
 | --- | --- | --- |
 | UI 实现、接切图、控件、Prefab、场景、界面搭建 | `development/client/ui-implementation.md` | 待写 |
+| 写代码、命名、异步、isValid、日志、事件订阅、类型、格式 | `development/client/code-spec.md` | 已写 |
 | 资源命名、目录、前缀、改名、map 映射、格式、尺寸 | `development/client/asset-spec.md` | 已写 |
 | 资源加载、预加载、释放、图集合并、Atlas、内存、DrawCall、卡顿 | `development/client/asset-loading.md` | 待写 |
 | 热更、bundle、资源版本、MD5、下载更新 | `development/client/hot-update.md` | 待写 |

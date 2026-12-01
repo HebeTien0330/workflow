@@ -6,6 +6,7 @@
 
 | 流程 | 文件 | 状态 |
 |---|---|---|
+| 代码规范（命名/异步/日志/格式） | `code-spec.md` | 已写 |
 | 资源规范（命名/目录/格式） | `asset-spec.md` | 已写 |
 | UI 实现（接切图） | `ui-implementation.md` | 待写 |
 | 资源加载与图集 | `asset-loading.md` | 待写 |
