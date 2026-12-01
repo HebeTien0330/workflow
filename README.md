@@ -73,6 +73,15 @@ python3 scripts/check-index.py
 
 改了流程文件却不改索引，是最常见的腐坏方式。所以有了 `scripts/check-index.py`——它比对索引和磁盘，报断链（索引有、文件没）、遗漏（文件有、索引没）、状态过期（标了待写但文件已在）。
 
+同目录下还有一个 `scripts/check-assets.py`，管的是代码侧的资源规范，不属于流程索引体系，但同样是「把规范变成可执行检查」：
+
+```bash
+python3 scripts/check-assets.py                       # 默认查 ~/develop/client
+python3 scripts/check-assets.py /path/to/resources    # 也可传 client 根目录
+```
+
+它比对人、映射表、配置表三方，硬错误返回退出码 1。当前项目跑出 3 条硬错误，都是真实的运行时缺陷（两条悬空 map、一条物品图标不存在），详见 `development/client/asset-spec.md` 第十二、十三节。
+
 ## 和技能仓库的关系
 
 这里写的是**人照着做的流程**，能读、能评审、能贴进周会。  
