@@ -4,10 +4,12 @@
 比对人、map、配置表三方，检查 6 类问题。
 硬错误（会让运行时崩溃或改名断链）返回退出码 1，其余只告警。
 
+工程目录按优先级解析：命令行参数 > WORKFLOW_CLIENT_ROOT > baseline/local.json。
+
 用法:
-    python3 check-assets.py                       # 默认路径
+    python3 check-assets.py                       # 用配置里的路径
     python3 check-assets.py /path/to/resources    # 指定 resources 目录
-    python3 check-assets.py /path/to/client       # 传 client 根目录也能识别
+    python3 check-assets.py /path/to/client       # 传工程根目录也能识别
 """
 
 import glob
@@ -17,17 +19,36 @@ import re
 import sys
 from collections import defaultdict
 
-DEFAULT = os.path.expanduser("~/develop/client/assets/resources")
-
 IMG_FMT = (".jpg", ".jpeg")
 KEY_LIKE = re.compile(r"^[A-Za-z]{1,2}-[A-Za-z0-9-]+$")
 
 
-def locate(argv):
-    """兼容传入 resources 目录或 client 根目录。"""
-    base = os.path.abspath(argv[1]) if len(argv) > 1 else DEFAULT
+def project_root(arg=None):
+    """定位工程根：参数 > 环境变量 > baseline/local.json > 报错。"""
+    cand = arg or os.environ.get("WORKFLOW_CLIENT_ROOT")
+    if not cand:
+        cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "..", "baseline", "local.json")
+        if os.path.exists(cfg):
+            try:
+                with open(cfg, encoding="utf-8") as f:
+                    cand = (json.load(f) or {}).get("client_root")
+            except (json.JSONDecodeError, OSError):
+                cand = None
+    if not cand:
+        print("找不到工程目录。按优先级任选一种方式指定：\n"
+              "  1. 命令行  python3 scripts/check-assets.py /path/to/client\n"
+              "  2. 环境变量 export WORKFLOW_CLIENT_ROOT=/path/to/client\n"
+              "  3. 配置文件 cp baseline/local.example.json baseline/local.json 后填 client_root",
+              file=sys.stderr)
+        sys.exit(2)
+    return os.path.abspath(os.path.expanduser(cand))
+
+
+def locate(arg):
+    """兼容传入 resources 目录或工程根目录。"""
+    base = project_root(arg)
     for cand in (base, os.path.join(base, "assets", "resources"),
-                 os.path.join(base, "client", "assets", "resources"),
                  os.path.join(base, "resources")):
         if os.path.isdir(os.path.join(cand, "json")):
             return cand
@@ -114,11 +135,27 @@ def scan_code_keys(client_root):
     return keys
 
 
+def find_client_root(start):
+    """从 resources 目录向上找，直到该层存在 assets/script。
+
+    不依赖目录叫什么名字——原来靠 basename == "client"，换个工程名就失效。
+    """
+    cur = start
+    while True:
+        if os.path.isdir(os.path.join(cur, "assets", "script")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        cur = parent
+
+
 def main():
-    root = locate(sys.argv)
-    client_root = root
-    while os.path.basename(client_root) != "client" and client_root != "/":
-        client_root = os.path.dirname(client_root)
+    root = locate(sys.argv[1] if len(sys.argv) > 1 else None)
+    client_root = find_client_root(root)
+    if client_root is None:
+        print("  ! 找不到 assets/script，跳过代码字面量比对（只查 map 与配置表）")
+        client_root = root
 
     resmap = load_map(root)
     assets = scan_disk(root)

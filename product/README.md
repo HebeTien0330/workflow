@@ -19,5 +19,5 @@
 ## 新增流程
 
 ```bash
-cp ../_skeleton.md acceptance.md
+cp _skeleton.md product/新流程名.md    # 在仓库根执行
 ```

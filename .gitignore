@@ -5,3 +5,10 @@
 *.tmp
 *.swp
 *~
+
+# 本机工程路径，机器之间不通用；只提交 local.example.json
+baseline/local.json
+
+# Python
+__pycache__/
+*.pyc

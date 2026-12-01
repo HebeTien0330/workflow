@@ -1,17 +1,29 @@
 # 客户端代码规范
 
-> 适用范围：`assets/script/` 下的所有 TypeScript。
-> 定位：**规范**，不是教程。系统怎么用看 `client/README.md`，这里只讲「代码怎么写」。
-> 数据基线：2026-12-01 实测，55 个 `.ts`、5546 行、31 个组件类。
+> 适用范围：Cocos Creator 3.x 项目的 `assets/script/` 下所有 TypeScript。**规则跨项目通用。**
+> 定位：**规范**，不是教程。系统怎么用看同目录的 `README.md`，这里只讲「代码怎么写」。
+> 数字来源：`baseline/client-cocos2d.md`（2026-12-02 实测）。
 
-这份规范不是通用最佳实践，每一条要么来自工程现状的统计，要么来自一个已经存在的坑。凡是与现状冲突的地方，都注明了现状数据和整改建议——不要求立刻改，但新增代码不许再犯。
+**怎么读这篇**：内容分两类，别混着看。
+
+- **规则** —— 能搬到任何 Cocos 项目。判断依据是引擎行为或代码结构，不是「别人都这么写」。
+- **基线** —— 某个项目测出来的数（54 个 `.ts`、30 个组件类、多少处违规）。文中「现状」「现在」一律指这份快照，它只用来证明规则不是空谈、并给出整改优先级，**不是标准值**。
+
+换项目只换基线，规则不动。写进这里的每一条，要么来自实测统计，要么来自一个已经踩过的坑；不写「通用最佳实践」——那种句子没法判断对错。
+
+**贯彻方式跟规范本身要分开。** 规范是「什么算对」，工具是「怎么让人做到」。
+
+基线项目选了轻量路线：单人 + AI 协作，不上 ESLint，靠三件事落地——写代码时对照、提交前跑第十四节的自检、改动老文件时顺手改。这是取舍，不是标准。你的项目要接 ESLint / prettier / 提交钩子，规则一条都不用改，只是执行从"自觉"变成"拦住"。
+
+无论走哪条路，有一条不变：**不要为了"统一"去制造纯格式化的巨型 diff。** 改格式就单独一个提交，别混在功能里。
 
 ## 一、与 README 的分工
 
 | 文档 | 回答什么 |
 |---|---|
-| `client/README.md` | Box 有哪些服务、`requestAsync` 怎么调、加界面做几步 |
+| `README.md` | Box 有哪些服务、`requestAsync` 怎么调、加界面做几步 |
 | 本文 | 类怎么命名、异步怎么收尾、日志怎么打、什么不该写 |
+| `prefab-spec.md` | 节点怎么摆、层级怎么分、九宫格/Widget/Layout 怎么配 |
 
 两者有一条冲突时，以**代码的实际行为**为准，然后回来改文档。文档写错比没写更糟，因为它会被照着执行。
 
@@ -24,6 +36,8 @@ assets/script/
 ├── config/     运行时配置（只有一个 config.ts）
 └── @type/      类型补丁（Component 事件方法）
 ```
+
+这是基线项目的分层。**规则只有一句：基础设施和业务分开放，基础设施不许反向依赖业务。** 目录叫什么名字随项目，`core` / `infra` / `common` 都行，但那条依赖方向不能反。
 
 **判断一段代码放 `core` 还是 `module`**：它认不认识具体的玩法名词。
 
@@ -42,11 +56,36 @@ if (!Box.get(MyService)) {
 
 顺序有讲究：`ResourceManager` 要在任何界面加载前、`ProtocolHandler.connect()` 要在 UI 注入后。加新服务时想清楚它依赖谁，插在对应位置，不要一律加在末尾。
 
+### `module/` 内部的三层结构（强制）
+
+每个业务模块内部固定三种角色，按文件名前缀区分：
+
+```
+module/bag/
+├── PanelBag.ts          Panel*   全屏面板，一个模块一个，是入口
+└── WidgetBagItem.ts     Widget*  局部组件，列表项、可复用块
+```
+
+| 前缀 | 是什么 | 有没有 Prefab | 谁创建 | 现状 |
+|---|---|---|---|---|
+| `Panel` | 全屏界面，走 `PanelLayer` | 有 | `createPanel(name)` | 每个模块 1 个 |
+| `Widget` | 局部块，挂在某个 parent 下 | 有 | `createWidget(name, parent)` 或 `instantiate(prefab)` | 每个模块 N 个 |
+
+**`Item*` 这层目前不存在，别为了凑结构硬造。** 数据包装现在直接用 PB 生成的类型（`Item`、`RoomInfo`）加一个 `Record<string, Node>`，没有独立的类。真要写"不挂节点、纯逻辑"的类时再用 `XxxItem` 命名，但不要新建空壳。
+
+**新模块必须建目录**，不要把所有 Panel 平铺在 `module/` 根下。现在 `arena`、`bag`、`lobby`、`start`、`practice` 都是这个结构，`common/`、`component/`、`effect/` 是跨模块公共件，属于例外。
+
+判断放哪：**只被一个模块用 → 放那个模块目录**；**被两个以上模块用 → 放 `module/component/`**。现在 `WidgetProgressBar` 放在 `component/` 是对的，它被 `start` 和后续模块共用。
+
+### 分包：先按目录守边界
+
+后续要分包，但具体方案未定。这一条现在只要求一件事：**资源目录边界 = 未来分包边界**（详见 `asset-spec.md`），代码侧不要出现跨模块的相对路径依赖——统一走 `@game/module/xxx/yyy` 别名，别写 `../../other/yyy`。这样将来真要按 bundle 切时，改的是加载入口，不是满工程的 import。
+
 ## 三、命名
 
 ### 文件与类同名
 
-31 个组件类，30 个与文件名完全一致，唯一例外是 `core/timer/Task.ts` 里写的 `@ccclass('task')`。
+30 个组件类，29 个与文件名完全一致，唯一例外是 `core/timer/Task.ts` 里写的 `@ccclass('task')`。
 
 **规则：文件名 = 类名 = Prefab 名 = `resourcesMap` 的 key。** 这不是审美问题，`UIManager` 靠名称前缀分发：
 
@@ -74,15 +113,19 @@ if (name.startsWith('Widget')) → 调用方传入的 parent
 ```ts
 ✅ private bagItems: Item[];
 ✅ private curSelectedItem: Item;
-✅ private _startEvtId: number = 0;
-❌ private WidgetProgressBar: WidgetProgressBar;   // PanelStart 现有写法，字段名不该大写
+✅ private _startEvtId: number = 0;      // core 层的写法
+✅ private startEvtId: number = 0;       // module 层的写法
+❌ private WidgetProgressBar: WidgetProgressBar;   // 字段名不该大写、不该与类名同名
 ❌ private lbEnergy2: Label;
 ```
 
 - 字段与方法一律 `camelCase`
 - 布尔用 `is` / `has` 开头：`isDragging`、`watching`
-- 私有字段的 `_` 前缀：core 层常用（11 处），module 层多数不用（201 处 vs 24 处）。**新建文件跟 module 主流，不加下划线**；改动已有文件时跟住文件内的写法，别一半一半
+- 私有字段的 `_` 前缀：**按目录归属，各保持现状**——`core/` 下用 `_`（11 处），`module/` 下不用（201 处 vs 24 处）
+- **同一个文件里不能混用两套。** 改老文件时跟住它现有的写法，别在这个文件里新增另一种风格
 - `@property` 字段名要能读出用途：`lbItemName`、`btnReturn`、`tabRole`，不要 `label1`、`node2`
+- **`@property` 字段名就是 Prefab 里的序列化 key，改一个字段名要同步改 Prefab**，否则那个槽静默变空（详见第四节）
+
 
 ### 常量
 
@@ -164,23 +207,68 @@ export class PanelFoo extends Component {
 | 由父级传入参数再初始化 | 公开 `init(...)`，父级 `getComponent(X)?.init(data)` | `WidgetBagItem.init(item)` |
 | 引导类组件（GameInit） | `onLoad` | 唯一一处 |
 
-**不要留空的 `update()` 和空的 `start()`。** 现在 module 下 24 个空 `update()`、9 个空 `start()`，都是模板生成的噪声，删除即可——Cocos 不需要占位方法，留着只会让人以为里面有逻辑。
+**不要留空的 `update()` 和空的 `start()`。** 基线 module 下有 24 个空 `update()`、8 个空 `start()`，全是模板生成的噪声，删除即可——引擎不需要占位方法，留着只会让人以为里面有逻辑。
 
 **`start` 里不要做重活。** `start` 是同步返回的，`async start` 只是吞掉了 Promise，界面会先显示再填数据。要显示加载态就显式 `createPanel` 前挂等待圈，别指望 `await` 能挡住渲染。
 
 ### `@property` 声明
 
+按顺序问三个问题：
+
+1. **要不要拿它做节点操作**（`.on()` 注册点击、`active` 开关、`addChild`、`setPosition`）？
+   要 → 声明 `Node`
+2. **是不是每处用法都在 `getComponent` 拿同一个组件**？
+   是 → 直接声明那个组件类型
+3. **两者都要**？→ 声明组件类型，节点操作改用 `.node`
+
 ```ts
-✅ @property(Label)  private lbTitle: Label;
-✅ @property(WidgetGamePos) private gamePos1: WidgetGamePos;
-❌ @property(Node)   private lbTitle: Node;   // 然后每处都 getComponent(Label)
+✅ @property(Label)  private lbTitle: Label;          // 只赋值给 .string
+✅ @property(Sprite) private avatar: Sprite;          // 只赋值给 .spriteFrame
+✅ @property(Node)   private btnReturn: Node;         // 要 .on(TOUCH_END)
+✅ @property(Sprite) private color: Sprite;           // 组件类型 + this.color.node.active
+❌ @property(Node)   private lbTitle: Node;           // 然后每处 getComponent(Label)
 ```
 
-现状是 `@property(Node)` 71 处、具体组件类型 40 处，`module` 下 `getComponent()` 被调用 45 次。
+现状：`@property(Node)` 62 处、具体组件类型 55 处，`module` 下 `getComponent()` 37 次。**保留 Node 的 62 处里，20 处用于 `.on()` 注册点击、13 处用于 `.active` 开关、5 处 `getChildByName`、4 处 `addChild`——这些都是节点操作，声明成组件反而是错的。**
 
-**新代码按实际类型声明。** 声明 `Node` 再每次 `getComponent`，等于把类型检查推到了运行时，而且 `getComponent` 不是零成本。若确实要用节点本身（改 active、加子节点），再声明 `Node`——**一个字段只声明一次，不要既声明 Node 又反复 getComponent 取同一个组件**。
+#### 改 `@property` 类型会动 Prefab，这是唯一需要开编辑器的改动
 
-`PanelBag` 里 `this.detailColor.getComponent(Sprite)`、`this.detailImage.getComponent(Sprite)` 这类写法，一个字段配一个组件引用缓存在 `onLoad` 里更合适。
+Prefab 里字段存的是数组下标：
+
+```json
+{ "__type__": "bedf55bCZ5Gr469YF99J4kf",   // 脚本 uuid 的压缩形式
+  "detailColor": { "__id__": 259 } }        // 259 指向的对象
+```
+
+声明是 `Node` 时，`259` 指向**节点**；声明成 `Sprite` 后，这个位置必须是 **Sprite 组件**。类型不符时槽会变空，`this.detailColor` 就是 `null`，**不报错，直到你访问它的属性才崩**。
+
+三种处理方式，按可靠性排序：
+
+| 做法 | 做法 | 适用 |
+|---|---|---|
+| 改 Prefab 数据 | 把 `{__id__: 节点}` 改成 `{__id__: 该节点上的组件}` | 能用脚本定位时，最省事 |
+| 编辑器重拖 | 打开 Prefab，把节点拖到槽上，编辑器自动取组件 | 嵌套预制体等脚本处理不了的情况 |
+| 不改类型 | 保持 `Node` + `onLoad` 里缓存一次 `getComponent` | 字段同时要做节点操作时 |
+
+**字段改名同理**——名字就是 key，改名后旧 key 的数据不会被读取。改名必须同步改 Prefab 的 key。
+
+#### 本次已完成的改造（2026-12-02）
+
+| 文件 | 字段 | 改动 | Prefab 同步方式 |
+|---|---|---|---|
+| `arena/WidgetRoomItem.ts` | `roleImg` | `Node` → `Sprite` | 节点 25 → 组件 28 |
+| `bag/PanelBag.ts` | `detailImage` | `Node` → `Sprite` | 节点 253 → 组件 256 |
+| `bag/PanelBag.ts` | `detailColor` | `Node` → `Sprite` | 节点 259 → 组件 270 |
+| `bag/WidgetBagItem.ts` | `color` | `Node` → `Sprite` | 节点 9 → 组件 12 |
+| `bag/WidgetBagItem.ts` | `imgItem` | `Node` → `Sprite` | 节点 16 → 组件 19 |
+| `bag/WidgetBagItem.ts` | `lbCount` | `Node` → `Label` | 节点 41 → 组件 44 |
+| `lobby/WidgetInitRoleItem.ts` | `role` | `Node` → `Sprite` | 节点 3 → 组件 6 |
+| `lobby/WidgetPlayerInfo.ts` | `avatar` | `Node` → `Sprite` | 节点 10 → 组件 13 |
+| `start/PanelStart.ts` | `WidgetProgressBar` → `progressBar` | 字段改名 | 键名同步 |
+| `start/PanelStart.ts` | `WidgetLoginBox` → `loginBox` | 字段改名 | 键名同步 |
+
+有一处**故意没改**：`lobby/PanelLobby.ts` 的 `playerInfo`。它指向的是嵌套预制体实例（`WidgetPlayerInfo.prefab` 整个挂进来），组件不在当前 Prefab 文件里，`mountedComponents` 为空，脚本无法定位，只能手工重拖。留 `Node` + `getComponent` 是更稳的选择。
+
 
 ### 字段初始化
 
@@ -195,6 +283,9 @@ export class PanelFoo extends Component {
 ## 五、异步规范
 
 这一节是当前最大的问题区：`module` 下 37 个 `async` 方法，只有 `WidgetPlayerInfo`、`WidgetBagItem` 两个组件做了组件有效性检查。
+
+**适用边界：只约束新增代码。** 存量 15 个文件不要求补——这是单人工程，一次性翻 15 个文件的异步链路，引入 bug 的概率大于修掉的概率。判断标准很简单：**新写的 `async` 方法，五个规则全适用；改到老方法时，顺手补上你正在改的那一段。**
+
 
 ### 规则一：`await` 回来后必须查 `this.isValid`
 
@@ -220,7 +311,7 @@ const spriteFrame = await Box.get(ResourceManager).loadSprite(roleInfo.image);
 if (!this.isValid || getPlayer().data.roleId !== roleId) {
     return;            // 加载期间换了角色，这次结果作废
 }
-this.avatar.getComponent(Sprite).spriteFrame = spriteFrame;
+this.avatar.spriteFrame = spriteFrame;
 ```
 
 典型场景：列表项快速点击、角色切换、房间刷新。只查 `isValid` 不够——组件还活着，但数据已经过时了。
@@ -270,17 +361,23 @@ if (response.code !== Code.OK) {
 
 两套写法并存：`Logger` 77 处、`console` 38 处（其中 `ProtocolHandler` 26 处）。
 
-**规则：业务代码只用 `Logger`，`console` 只允许出现在 `Logger` 内部实现里。**
+**两者都可以用，不分对错，按用途选：**
+
+| 场景 | 用哪个 | 理由 |
+|---|---|---|
+| 需要留痕、要按等级过滤、以后接远端上报 | `Logger.logfile` | 带时间戳和等级，`sendToRemoteLogServer` 接上后调用点不用改 |
+| 临时排查、看对象内容、启动早期 | `console` | 直接展开对象，`Logger` 只吃字符串 |
 
 ```ts
-✅ Logger.logfile(LOG.ERROR, `create room failed: ${response.code}`);
-✅ Logger.logfile(LOG.INFO, `Player login: ${this.data.account}`);
-❌ console.log("onNotifyRoomInfo", notify);
+✅ Logger.logfile(LOG.ERROR, `create room failed: ${response.code}`);   // 要留痕
+✅ console.log("preloadScene", completedCount, totalCount);            // 排查期看进度
+❌ Logger.logfile(LOG.INFO, JSON.stringify(obj, null, 2));              // 该用 console 的场景硬塞给 Logger
 ```
 
-理由是 `Logger` 带时间戳、等级过滤和远端上报的接口（`sendToRemoteLogServer` 目前是 TODO，但接上就不用再改调用点），`console` 上线后要把整个工程搜一遍。
+**唯一的要求是同一个文件里别两边混着打同一件事。** 一个流程要么走 `Logger`，要么走 `console`，否则排查时得搜两遍。
 
-等级怎么选：
+`Logger` 的等级怎么选：
+
 
 | 等级 | 用途 |
 |---|---|
@@ -391,7 +488,7 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 
 | 项 | 规范 | 现状 |
 |---|---|---|
-| 缩进 | 4 空格 | 51 个文件纯空格，2 个纯 Tab（`Heartbeat.ts`、`ResourceManager.ts`），1 个混合（`utils.ts`） |
+| 缩进 | 4 空格 | 50 个文件纯空格，2 个纯 Tab（`Heartbeat.ts`、`ResourceManager.ts`），1 个混合（`utils.ts`） |
 | 引号 | 单引号 | 单 258 处 / 双 298 处，两套并存 |
 | 分号 | 语句末尾加分号 | 基本一致 |
 | 相等 | `===` / `!==` | 39 处松散相等 |
@@ -409,7 +506,8 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 
 松散相等真正的风险不是 `code != Code.OK` 这种同类型比较，而是**依赖隐式转换的比较**：`1 == "1"` 为真、`null == undefined` 为真。凡是靠转换凑合的，先显式转再严格比。
 
-工程目前没有 ESLint / Prettier 配置，`.vscode` 里只有调试配置。想上格式工具是好事，但建议先跑一次全量格式化再开启，否则每次提交都混着格式变更。
+工程没有 ESLint / Prettier，`.vscode` 里只有调试配置。**决定不引入**：单人开发，配工具链的收益抵不上维护成本，而且全量格式化会让 `git blame` 那一层历史失效。格式靠自觉，配合第十四节的自检命令兜底。
+
 
 ## 十一、注释
 
@@ -430,7 +528,8 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 | `resources.load("images/xxx")` 写死路径 | 走 `ResourceManager` + key |
 | 在 `start` 里 `new` 全局服务 | 走 `Box.add` |
 | 空的 `update()` / `start()` | 噪声，让人误以为有逻辑 |
-| `console.log` 当业务日志 | 上线要全工程搜，用 `Logger` |
+| 同一流程混用 `Logger` 和 `console` | 排查时得搜两遍 |
+| 改 `@property` 类型或字段名后不同步 Prefab | 槽会静默变空，运行时才崩 |
 
 ## 十三、新增一个界面的动作清单
 
@@ -438,57 +537,94 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 2. 脚本同名放 `assets/script/module/<模块>/Foo.ts`，`@ccclass('PanelFoo')`
 3. 按第四节模板写，`@property` 用具体组件类型
 4. 跑 `python tools/genImagePathMap.py` 生成映射
-5. `Box.get(UIManager).createPanel('PanelFoo')` 或 `createWidget('WidgetFoo', parent)`
-6. 需要数据：`fetchTable` + `isValid` 检查；需要刷新：`addHook` + `onDestroy` 摘掉
-7. 自查：无空 `update`、无 `console`、`onDestroy` 里把订阅都注销了
+5. 在编辑器里把节点拖到每个 `@property` 槽上——**这一步漏一个，那个槽就是 null**
+6. `Box.get(UIManager).createPanel('PanelFoo')` 或 `createWidget('WidgetFoo', parent)`
+7. 需要数据：`fetchTable` + `isValid` 检查；需要刷新：`addHook` + `onDestroy` 摘掉
+8. 自查：无空 `update`、`onDestroy` 里把订阅都注销了、跑一遍 `check-prefab-binding.py`
 
 ## 十四、自检
 
-工程没有 lint，靠人肉守不住。下面四条可以直接跑，**新提交的代码应该零命中**：
+没有 lint，也没有测试，这五条命令就是全部的质量兜底。**新提交的代码应该零命中**，存量命中数记在注释里，用来判断有没有恶化：
 
 ```bash
 cd assets/script
 
-# 1. 空 update（当前 24 处，都是模板噪声）
-grep -rn -A2 "update(deltaTime: number)" --include=*.ts module/ | grep -c "^\S*-\s*}$"
+# 1. 空 update（基线 24 处，模板噪声）。grep 版会漏掉多行写法，用下面这行准
+python3 -c "
+import re,glob
+print(sum(len(re.findall(r'update\s*\([^)]*\)\s*\{\s*\}', open(f).read()))
+          for f in glob.glob('module/**/*.ts', recursive=True)))"
 
-# 2. module 下的 console（当前 6 处）
-grep -rn "console\.\(log\|error\|warn\)" --include=*.ts module/ | wc -l
-
-# 3. 有异步但没有 isValid 检查的组件（当前 15 个文件）
+# 2. 有异步但没有 isValid 检查的组件（基线 15 个文件，存量不动）
 for f in $(grep -rl "async " --include=*.ts module/); do
   echo "$(grep -c 'async ' $f) $(grep -c 'isValid' $f) $f"
 done | awk '$1>0 && $2==0 {print "  缺 isValid 检查:", $3}'
 
-# 4. 裸字符串事件名（当前 1 处）
+# 3. 裸字符串事件名（基线 1 处）
 grep -rn "onEvent(\"" --include=*.ts module/ | wc -l
+
+# 4. 业务层直接调资源 API（应为 0）
+grep -rn "resources\.load(" --include=*.ts module/ | wc -l
+
+# 5. @property 与 Prefab 的绑定是否完整（应为 0）
+python3 <workflow>/scripts/check-prefab-binding.py
 ```
+
+第 4 条只查 `module/`，不是全工程。基础设施层（资源、配表）当然要直接调 `resources.load`，那是它的职责；**规则是业务代码不许碰**。之前这条写成全工程扫描，跑出来 4 处全是 `ResourceManager` 和 `TableManager` 自己的实现，属于命令写错，不是代码违规。
 
 跑完对着看：
 
-- 第 3 条会列出**所有有异步但没做有效性检查的组件**，这是当前最该补的一类，也是唯一一类会真的在运行时崩的
-- 第 2 条当前 6 处：`PanelStart` 3、`NetworkUI` 2、`PanelRoom` 1。新增请保持 0
-- 第 1 条是纯噪声，不影响运行，但会让人以为 `update` 里有逻辑
-- 第 4 条剩下的是 `PanelArena` 里的 `onEvent("onCreateRoom", {})`
+- 第 2 条列出**所有有异步但没做有效性检查的组件**，这是唯一一类会真的在运行时崩的问题；增量代码不许进这个列表
+- 第 5 条最容易被忽略：字段改名、类型改错、Prefab 没保存，都会让槽静默变空，运行时才 `Cannot read property of null`
+- 第 1、3 条是纯噪声，不影响运行，但会让人误以为那里有逻辑
+- 第 4 条守住"资源只走 map"这条线
+
 
 ## 十五、存量问题
 
-不改不影响运行，但它们会持续误导后来人：
+**这一节是基线的存量快照，不是规范要求。** 新项目的基线里，这三类应该是空的——留在这里是因为这个工程当时确实有这些东西，而且它们的处理方式有参考价值。
 
-| 问题 | 位置 | 规模 | 建议 |
-|---|---|---|---|
-| 完全未被引用的死代码 | `core/timer/Task.ts` | 327 行 | 删除。与 `Timer.ts` 46% 相似，是旧实现，从未注册进 Box |
-| 同上 | `core/storage/StorageManager.ts` | 47 行 | 删除，或注册进 Box 后启用（`Cache` 的手写版） |
-| 同上 | `ProtocolHandler.request()` 回调版 | 28 行 | 删除，全工程 0 调用，统一用 `requestAsync` |
-| 同上 | `TableManager.getTable()` | 17 行 | 删除，统一用 `fetchTable` |
-| 同上 | `utils.mergedObj`、`utils.randomNum`、`EventMethodsHost` | — | 删除 |
-| 同上 | `WidgetProgressBar2.ts` | 22 行 | 确认 Prefab 是否还挂着，没有就删 |
-| 异步无有效性检查 | 见自检第 3 条 | 37 个 async 方法中多数 | 改动到时顺手补 |
-| 空生命周期方法 | 24 个 `update`、9 个 `start` | — | 删除 |
-| `console` 当日志 | `ProtocolHandler` 26 处 | — | 改 `Logger` |
-| Tab 缩进 | `Heartbeat.ts`、`ResourceManager.ts`、`utils.ts` | 3 个文件 | 下次改动时顺手转空格 |
+按处理方式分三类。**判断标准：会不会在运行时崩。** 会崩的改，不崩的登记。
 
-死代码合计约 400 行，占全工程 7%。**建议单独提一版清理，不要混在功能需求里**——万一某个死代码其实被 Prefab 引用（`WidgetProgressBar2` 就可能），混着改很难归因。
+### 已处理（2026-12-02）
+
+| 项 | 处理 |
+|---|---|
+| `WidgetProgressBar2.ts`（22 行） | 已删除。实测零引用：代码里没有 import，Prefab 里也没有任何引用 |
+| `@property` 类型/命名 8 处 | 已改为组件类型，Prefab 同步（见第四节） |
+| `WidgetWaiting.imgLoading` 未绑定 | 已补。代码声明了但 Prefab 里没这个 key，导致 `startRotate()` 第一句就 `return`——**等待圈从来没转过**，属于静默失效 |
+| `PanelStart` 字段名 `WidgetProgressBar` / `WidgetLoginBox` | 已改为 `progressBar` / `loginBox` |
+
+### 保留：预留接口，不要删
+
+这些代码零引用，但**是有意留的**，以后可能启用。看到它们别当成死代码清理掉：
+
+| 位置 | 行数 | 预留用途 |
+|---|---|---|
+| `core/timer/Task.ts` | 327 | 任务队列式计时，与 `Timer.ts` 是两套不同机制（相似度 46% 但用途不同） |
+| `core/storage/StorageManager.ts` | 47 | 本地存储的手写实现，`Cache` 的替代方案 |
+| `ProtocolHandler.request()` 回调版 | 28 | 回调式请求，与 `requestAsync` 并存 |
+| `TableManager.getTable()` | 17 | 同步读表，与 `fetchTable` 并存 |
+| `utils.mergedObj` / `randomNum` / `EventMethodsHost` | 约 40 | 通用工具，未接入 |
+
+合计约 460 行，占全工程 8%。**代价要认**：新人和 AI 读工程时无法区分"预留"和"废弃"，容易照着旧写法写新代码。建议给这五处各加一行类注释（`// 预留：暂未启用，勿参照此写法新增`），成本几分钟，收益是以后不必每次重新查一遍。
+
+### 登记：不影响运行，暂不动
+
+| 问题 | 规模 | 为什么不动 |
+|---|---|---|
+| 异步缺 `isValid` 检查 | 15 个组件文件 | 只约束新增。一次性翻 15 个文件的异步链路，引入 bug 概率大于修掉的 |
+| 空 `update()` | 23 处 | 纯噪声。改动那些文件时顺手删 |
+| Tab 缩进 | `Heartbeat.ts`、`ResourceManager.ts`、`utils.ts` | 3 个文件，下次改动时顺手转空格 |
+| `console` 与 `Logger` 混用 | `module` 下 6 处 | 两者都允许，不算问题；只在同一文件内保持统一 |
+| 裸字符串事件名 | 1 处（`PanelArena` 的 `onEvent("onCreateRoom")`） | 单点，改动时顺手挪进 `defines.ts` |
+
+### 不打算做的
+
+- **不引入 ESLint / Prettier**：单人开发，工具链收益抵不上维护成本，全量格式化还会让 `git blame` 失效
+- **不补单元测试**：当前没有测试框架，也不打算建。质量兜底靠第十四节的自检命令
+- **不做全量异步改造**：见上表
+
 
 ## 十六、常见错误
 
@@ -502,3 +638,5 @@ grep -rn "onEvent(\"" --include=*.ts module/ | wc -l
 | 事件收不到 | `listen` 和 `cancel` 的 `once` 参数不一致 | 两处参数对齐 |
 | 切场景后旧界面还在响应 | `onDestroy` 里漏了取消订阅 | 订阅时就想好在哪摘 |
 | 改完数据界面不刷新 | 直接改了 `player.data` 的副本，或没走 Monitor | 改真数据 + 走 hook |
+| 等待圈不转、某个元素不显示 | `@property` 字段在 Prefab 里没绑，槽是 null | 跑 `check-prefab-binding.py` |
+| 改字段名后该处功能静默失效 | Prefab 里还是旧 key，读出来是 null | 改名必须同步改 Prefab |

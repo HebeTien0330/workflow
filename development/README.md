@@ -38,10 +38,10 @@ development/
 ## 新增流程
 
 ```bash
-cd ~/develop/workflow/development
-cp ../_skeleton.md client/新流程名.md    # 前端
-cp ../_skeleton.md server/新流程名.md    # 后端
-cp ../_skeleton.md 新流程名.md           # 跨两端
+# 在仓库根执行
+cp _skeleton.md development/client/新流程名.md    # 前端
+cp _skeleton.md development/server/新流程名.md    # 后端
+cp _skeleton.md development/新流程名.md           # 跨两端
 ```
 
 写完回 `INDEX.md` 对应分类登记一行。

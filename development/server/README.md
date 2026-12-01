@@ -25,6 +25,5 @@
 ## 新增流程
 
 ```bash
-cd ~/develop/workflow/development/server
-cp ../../_skeleton.md 新流程名.md
+cp _skeleton.md development/server/新流程名.md    # 在仓库根执行
 ```

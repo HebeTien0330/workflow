@@ -1,10 +1,12 @@
 # 资源规范
 
-> 适用范围：`assets/resources/` 下的图片、预制体、配置表。
+> 适用范围：Cocos Creator 3.x 项目的 `assets/resources/`。**规则跨项目通用；前缀字母表属于基线，可以整体换掉。**
 > 定位：**规范**，不是流程。随时查，不需要触发。
-> 数据基线：2026-12-01 实测。193 个资源（169 图 + 24 预制体），映射表 160 条。
+> 数字来源：`baseline/client-cocos2d.md`（2026-12-02 实测：169 图 + 23 预制体，映射表 160 条）。
 
-全文的规则都是从一件事推出来的：**资源是怎么被加载的**。先讲机制，再讲命名，否则规则记不住。
+**怎么读这篇**：文中「现状」「现在」一律指基线快照，用来证明规则不是空谈，**不是标准值**。第一节是机制，后面是命名。机制讲「加载链怎么走」——这条链决定了所有命名规则，换个项目只要重新确认这条链，规则大概率原样成立。命名部分的**字母前缀表**是单个项目的约定，属于基线：`A`/`B`/`C` 各代表什么没有普适性，但「前缀要能表达归属」「一个前缀只对一个目录」「新模块从空闲字母取」这三条是规则。
+
+全文的规则都从一个问题推出来：**资源是怎么被加载的**。先讲机制，再讲命名，否则规则记不住。
 
 ## 一、加载机制
 
@@ -62,6 +64,8 @@ Box.get(ResourceManager).loadPrefab("WidgetRoomItem")   // key 是代码字面�
 
 ## 二、现状盘点
 
+**这一节是基线快照。** 换项目时整表替换，判断方法不变：跑一次 `check-assets.py`，它给出的四列和这张表一致。
+
 | 目录 | 图片 | 进 map | 仅静态引用 | 无引用 |
 |---|---|---|---|---|
 | `A-arena` | 23 | 23 | 0 | 0 |
@@ -74,8 +78,8 @@ Box.get(ResourceManager).loadPrefab("WidgetRoomItem")   // key 是代码字面�
 | `L-lobby` | 17 | 17 | 0 | 0 |
 | `R-role` | 31 | 31 | 0 | 0 |
 | `S-start` | 25 | 0 | 21 | 4 |
-| `p-practice` | 8 | 4 | 4 | 0 |
-| **合计** | **169** | **135** | **27** | **7** |
+| `p-practice` | 8 | 4 | 1 | 3 |
+| **合计** | **169** | **135** | **24** | **10** |
 
 三个结论，都影响后面怎么写：
 
@@ -126,7 +130,13 @@ R-Architect-icon.png        加用途后缀
 
 ### 前缀与目录一一对应
 
-**前缀决定文件归哪个模块，必须和目录首字母一致。**
+规则三条，与具体字母无关：
+
+1. 前缀决定文件归哪个模块，**必须和目录首字母一致**——看到文件名就知道去哪个目录找。
+2. 一个前缀只对一个目录，不共用。同字母出现在两个目录（下面 `B` 就是），说明分类出问题了。
+3. 新模块从空闲字母里取，取完登记回这张表，别临时造后缀。
+
+下面这张表是**基线项目的分配现状**，换项目整体替换：
 
 | 前缀 | 目录 | 文件数 | 备注 |
 |---|---|---|---|
@@ -244,7 +254,7 @@ WidgetRoomItem.prefab      房间列表项
 WidgetPopup.prefab         通用弹窗
 ```
 
-这套命名项目里执行得很好，保持即可。24 个预制体，23 个已登记 map，剩 `WidgetPracticeSettle` 未登记——它目前也没被代码或场景引用，属于写好了还没接上的半成品。
+这套命名项目里执行得很好，保持即可。23 个预制体全部已登记 map，一一对应。
 
 ## 七、什么资源要进 map
 
@@ -311,7 +321,7 @@ C-ageLimit          -> images/C-common/C-ageLimit
 项目按 1344×750 设计，一套图等比缩放适配所有屏幕。对资源有硬要求：
 
 - **全屏背景必须出血**。宽度超过设计稿，否则宽屏两侧露黑边。`B-lobbyBg` 2180×613 就是出血思路，是对的。
-- **需要拉伸的元素做九宫格**。按钮、面板底板、分割线不设 border，缩放后必然变形。
+- **需要拉伸的元素做九宫格**。按钮、面板底板、分割线不设 border，缩放后必然变形。切图侧只要把 border 留出来，`sizeMode` 和 `type` 的配对在 `prefab-spec.md` 第五节。
 - **不要做像素精确对齐的装饰**。等比缩放下 1px 描边会变成 1.3px 或 0.8px，追求像素对齐必然失效。
 - **文字用位图字体或引擎文本**，不要把整段文字烤进图里，缩放后会糊。
 
@@ -347,14 +357,15 @@ C-ageLimit          -> images/C-common/C-ageLimit
 2. 在 `json/resourcesMap.json` 加一条 `"<名称>": "images/<目录>/<名称>"`
 3. 表里要用就填同一个 key（`icon` / `image` 字段）
 4. 打开 Cocos 编辑器，确认 import 无报错
-5. 跑 `python3 ~/develop/workflow/scripts/check-assets.py`
+5. 跑本仓库的自检：`python3 <workflow>/scripts/check-assets.py`
 
 第 2 步最容易省，省了当时也不会报错——因为没人按 key 取它。等到三个月后有人加配置引用，才崩。
 
 ## 十二、自检
 
 ```bash
-python3 ~/develop/workflow/scripts/check-assets.py
+# <workflow> 指本仓库根目录；脚本按 参数 > 环境变量 > baseline/local.json 找工程
+python3 <workflow>/scripts/check-assets.py
 ```
 
 六类检查，按严重程度分三档：
@@ -363,7 +374,7 @@ python3 ~/develop/workflow/scripts/check-assets.py
 |---|---|---|
 | 硬错误（退出码 1） | map 悬空、key≠文件名、表引用了磁盘上不存在或未登记的资源 | 3 条 |
 | 告警 | 无前缀、前缀小写、前缀与目录不符、非 PNG、目录小写 | 6 条 |
-| 可删候选 | 既不进 map、无 uuid 引用、也不被 `.fnt` 和表引用的图 | 7 张 |
+| 可删候选 | 既不进 map、无 uuid 引用、也不被 `.fnt` 和表引用的图 | 10 张 |
 
 当前实际输出：
 
@@ -381,14 +392,17 @@ python3 ~/develop/workflow/scripts/check-assets.py
   [非PNG] images/B-background/B-glass.jpg
   [目录小写] images/p-practice
 
-无引用图片 7 张
+无引用图片 10 张
   C-clock / C-timeLine / C-timeLineBg / S-ageLimit
   S-btnGuestPress / S-btnLoginGray / S-btnLoginPress
+  P-lose / P-settleBg / P-win
 ```
 
 **谁跑**：程序员（包括让 AI 改资源的场景）提交前跑；美术交付的图由接收方跑一次再入库。规范靠自觉守不住，尤其有 AI 参与时——AI 不会主动知道你有一份规范，除非它被写进流程或脚本。
 
 ## 十三、存量问题与待修
+
+**同样属于基线快照，不是规范要求。** 新项目的这一节应该只有"无"——如果一上手就有几十条，先怀疑是自检脚本的判定条件没对齐项目约定，而不是资源真的烂。
 
 | 问题 | 位置 | 影响 | 优先级 |
 |---|---|---|---|
@@ -399,7 +413,7 @@ python3 ~/develop/workflow/scripts/check-assets.py
 | `S-start` 未进 map | 25 张 | 表里一引用就崩 | P1 |
 | 旧状态图残留 | `S-btnLoginPress` / `S-btnLoginGray` / `S-btnGuestPress` | 无人引用，误导后来人 | P2 |
 | 命名 6 条 | 见自检告警 | 搜索和分组容易漏 | P2 |
-| `WidgetPracticeSettle` 未接 | `prefabs/practice/` | 半成品，没有入口 | P3 |
+| 拼写 `fouce` ×2 | `A-fouce.png`、`A-modeFouce.png` | 应拼 `focus`。目前只被 Prefab 按 uuid 引用，改名不会断图，但按名字搜不到 | P3 |
 
 **原则：新增从严，存量分批。** 排一次专项按模块改，每批改完跑自检。**不要混在功能需求里顺手改**——中途出错就是线上白屏，且很难归因。
 

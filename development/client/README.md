@@ -2,6 +2,8 @@
 
 游戏客户端侧：UI 实现、资源加载、热更、出包。发起方常是设计或产品，落地在这里。
 
+这里的三篇规范只讲「怎么算对」，不讲「这个项目现在是什么样」。后者在 `baseline/`。
+
 ## 流程清单
 
 | 流程 | 文件 | 状态 |
@@ -26,6 +28,5 @@
 ## 新增流程
 
 ```bash
-cd ~/develop/workflow/development/client
-cp ../../_skeleton.md 新流程名.md
+cp _skeleton.md development/client/新流程名.md    # 在仓库根执行
 ```
