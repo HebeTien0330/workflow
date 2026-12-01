@@ -1,6 +1,6 @@
 # INDEX — 流程索引
 
-> 唯一入口。每行一条：任务里出现左列的词，就去读右列那份文件。
+> 唯一入口。每行一条：任务里出现左列的词，就去读右列那份文件。  
 > 改流程文件时必须同步改这里，跑 `python3 scripts/check-index.py` 校验。
 
 ## 使用规则
@@ -13,29 +13,46 @@
 
 ## 设计
 
-| 任务特征 | 文件 | 状态 |
-|---|---|---|
-| 切图、散图、2x、九宫格、参数表、UI 交图、资源导出 | `design/ui-slice-handoff.md` | 已写 |
-| 命名、文件名规范、前缀、下划线、路径约定 | `design/asset-naming.md` | 待写 |
-| 锚点、边距、控件参数、引擎配置、Atlas | `design/cocos-param-sheet.md` | 待写 |
-| 走查、还原度、像素对不齐、视觉验收 | `design/ui-walkthrough.md` | 待写 |
+| 任务特征                        | 文件                            | 状态 |
+| --------------------------- | ----------------------------- | -- |
+| 切图、散图、2x、九宫格、参数表、UI 交图、资源导出 | `design/ui-slice-handoff.md`  | 已写 |
+| 命名、文件名规范、前缀、下划线、路径约定        | `design/asset-naming.md`      | 待写 |
+| 锚点、边距、控件参数、引擎配置、Atlas       | `design/cocos-param-sheet.md` | 待写 |
+| 走查、还原度、像素对不齐、视觉验收           | `design/ui-walkthrough.md`    | 待写 |
 
-## 开发
+## 开发 · 跨前后端
 
 | 任务特征 | 文件 | 状态 |
-|---|---|---|
-| 协议、字段、msg id、pb、双端同步、兼容 | `development/protocol-change.md` | 已写 |
+| --- | --- | --- |
+| 协议、字段、msg id、pb、双端同步、兼容、联调 | `development/protocol-change.md` | 已写 |
 | 分支、合并、冲突、code review、回滚 | `development/feature-branch.md` | 待写 |
 | 提测、自测、回归、冒烟、用例 | `development/self-test.md` | 待写 |
-| 打包、出包、版本号、热更、渠道包、Jenkins | `development/build-release.md` | 待写 |
+
+## 开发 · 前端 / 客户端
+
+| 任务特征 | 文件 | 状态 |
+| --- | --- | --- |
+| UI 实现、接切图、控件、Prefab、场景、界面搭建 | `development/client/ui-implementation.md` | 待写 |
+| 资源加载、图集、Atlas、内存、DrawCall、卡顿 | `development/client/asset-loading.md` | 待写 |
+| 热更、bundle、资源版本、MD5、下载更新 | `development/client/hot-update.md` | 待写 |
+| 出包、渠道包、Jenkins、签名、安装包、模拟器、真机 | `development/client/build-release.md` | 待写 |
+
+## 开发 · 后端 / 服务端
+
+| 任务特征 | 文件 | 状态 |
+| --- | --- | --- |
+| 业务模块、接口实现、逻辑服、定时任务 | `development/server/logic-module.md` | 待写 |
+| 数据表、建表、字段、迁移、索引、回滚脚本 | `development/server/db-migration.md` | 待写 |
+| 部署、上线、灰度、扩容、宕机、回档 | `development/server/deploy.md` | 待写 |
+| 压测、并发、QPS、响应时间、容量 | `development/server/stress-test.md` | 待写 |
 
 ## 产品
 
-| 任务特征 | 文件 | 状态 |
-|---|---|---|
+| 任务特征              | 文件                              | 状态 |
+| ----------------- | ------------------------------- | -- |
 | 需求评审、要不要做、范围、五个问题 | `product/requirement-review.md` | 已写 |
-| 排期、里程碑、人力、延期、砍需求 | `product/version-plan.md` | 待写 |
-| 验收、上线检查、提审、公告 | `product/acceptance.md` | 待写 |
+| 排期、里程碑、人力、延期、砍需求  | `product/version-plan.md`       | 待写 |
+| 验收、上线检查、提审、公告     | `product/acceptance.md`         | 待写 |
 
 ## 维护
 
@@ -47,3 +64,4 @@ python3 scripts/check-index.py
 cp _skeleton.md design/新流程名.md
 # 然后回来加一行
 ```
+
