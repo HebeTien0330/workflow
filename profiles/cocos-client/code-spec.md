@@ -2,7 +2,7 @@
 
 > 适用范围：Cocos Creator 3.x 项目的 `assets/script/` 下所有 TypeScript。**规则跨项目通用。**
 > 定位：**规范**，不是教程。系统怎么用看同目录的 `README.md`，这里只讲「代码怎么写」。
-> 数字来源：`baseline/client-cocos2d.md`（2026-12-02 实测）。
+> 数字来源：`baseline.md`（2026-12-02 实测）。
 
 **怎么读这篇**：内容分两类，别混着看。
 
@@ -13,7 +13,7 @@
 
 **贯彻方式跟规范本身要分开。** 规范是「什么算对」，工具是「怎么让人做到」。
 
-基线项目选了轻量路线：单人 + AI 协作，不上 ESLint，靠三件事落地——写代码时对照、提交前跑第十四节的自检、改动老文件时顺手改。这是取舍，不是标准。你的项目要接 ESLint / prettier / 提交钩子，规则一条都不用改，只是执行从"自觉"变成"拦住"。
+基线项目选了轻量路线：单人 + AI 协作，不上 ESLint，靠三件事落地——写代码时对照、提交前跑第十七节的自检、改动老文件时顺手改。这是取舍，不是标准。你的项目要接 ESLint / prettier / 提交钩子，规则一条都不用改，只是执行从"自觉"变成"拦住"。
 
 无论走哪条路，有一条不变：**不要为了"统一"去制造纯格式化的巨型 diff。** 改格式就单独一个提交，别混在功能里。
 
@@ -44,6 +44,8 @@ assets/script/
 - 出现 `Bag`、`Room`、`Practice` 这类业务词汇 → `module`
 - 只处理通用机制（连接、缓存、加载、计时） → `core`
 - `core` 里**不许 import `module` 的东西**。现有做法是注入：`GameInit` 把等待圈、断线界面传给网络层，网络层只认接口。这条别打破，破了之后 core 就没法单独复用。
+
+上面那条只看词汇，会误判一类东西：**纯算法服务**。`MapGenerator` 满口玩法词汇（`Cell`、`MapType`），却在 `core/`，因为它不碰节点、不碰网络、需要全局唯一。这种情况的判断顺序在第十四节，加算法前先看一眼。
 
 **新增全局服务必须三步**：写类 → 在 `GameInit.init()` 里 `Box.add` → 业务侧 `Box.get`。
 
@@ -506,7 +508,7 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 
 松散相等真正的风险不是 `code != Code.OK` 这种同类型比较，而是**依赖隐式转换的比较**：`1 == "1"` 为真、`null == undefined` 为真。凡是靠转换凑合的，先显式转再严格比。
 
-工程没有 ESLint / Prettier，`.vscode` 里只有调试配置。**决定不引入**：单人开发，配工具链的收益抵不上维护成本，而且全量格式化会让 `git blame` 那一层历史失效。格式靠自觉，配合第十四节的自检命令兜底。
+工程没有 ESLint / Prettier，`.vscode` 里只有调试配置。**决定不引入**：单人开发，配工具链的收益抵不上维护成本，而且全量格式化会让 `git blame` 那一层历史失效。格式靠自觉，配合第十七节的自检命令兜底。
 
 
 ## 十一、注释
@@ -517,7 +519,179 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 - 用中文。现有代码里中文注释和中文日志是主流，保持一致
 - 过期注释比没有注释更糟——改了逻辑顺手删掉旧注释
 
-## 十二、禁止事项
+## 十二、动画与定时器
+
+项目里 8 处 `tween`、12 处 `schedule`、13 处 `setTimeout`，但**业务层没有一处 `schedule` / `setTimeout`**——这不是巧合，是两条规则被无意中遵守了。这一节把它们写明确。
+
+### tween 必须能停
+
+两种写法并存，差别不在风格，在于能不能停下来：
+
+| 写法 | 文件 | 后果 |
+|---|---|---|
+| 存 `this._tween`，重播前 `stop()` | `WidgetWaiting`、`WidgetProgressBar`、`WidgetNetworkError` | 可重入、可清理 |
+| 直接 `.start()`，不留引用 | `WidgetPopupScale`、`WidgetPopupScaleClose`、`WidgetHoverScale` | 重播即叠加 |
+
+**规则：同一个节点、同一个属性上，第二次启动 tween 前必须停掉第一个。**
+
+Cocos 的 tween 不会自动覆盖同类动画。两个 tween 同时改 `node.scale`，每帧各自写一次，结果是抖动、最终值取决于谁后结束。`WidgetHoverScale` 的注释写着「停止之前的动画并开始新的放大动画」，但代码里没有 `stop`——快速移入移出两次，缩放会叠到 1.21 再回弹。注释和代码不一致时，以代码为准。
+
+照抄 `WidgetWaiting` 的形式：
+
+```ts
+private _tween: Tween<Node> | null = null;
+
+private play() {
+    this._tween?.stop();                       // 重播前先停
+    this._tween = tween(this.node)
+        .to(0.2, { scale: v3(1, 1, 1) })
+        .call(() => { this._tween = null; })   // 播完释放引用
+        .start();
+}
+
+protected onDestroy(): void {
+    this._tween?.stop();                       // 节点销毁前停
+    this._tween = null;
+}
+```
+
+`onDestroy` 里必须停：tween 的 target 被销毁后仍会推进，引擎会告警 `target is destroyed`，`call` 回调还可能访问已释放的节点。
+
+一次性的、不会被连续触发的动画（`PanelArena` 刷新按钮转一圈）可以不留引用，前提是入口有防重入——那里靠按钮点击，天然不会同时触发两次。
+
+### 定时器只用 `Timer`
+
+`schedule` 12 处**全部在 `core/timer/Task.ts` 内部**，`setTimeout` 分布在 `Heartbeat`、`ProtocolHandler`、`Timer`、`Task`——**都在 `core/`**。业务层用的是 `Timer`。
+
+```ts
+// PanelPracticeGame 的写法，业务侧唯一一处定时器
+const timer = Timer.getTimer();
+timer.startTick(this.timerName, 0, (timeStr: string) => {
+    if (!this.hasStarted || this.isOver) { return; }
+    this.lbTime.string = timeStr;
+}, TIMER_FREQUENCY.S);
+this.timerStarted = true;
+
+// 停的时候用同一个名字
+private stopTimer() {
+    if (!this.timerStarted) { return; }        // 幂等，防重复停
+    Timer.getTimer()?.stopTick(this.timerName);
+    this.timerStarted = false;
+}
+```
+
+三条规则：
+
+- **业务层的定时/延时一律走 `Timer`**，具名。具名才能在 `onDestroy` 里按名字停。
+- **不用 `this.schedule`**：它绑在组件上，要停得自己留 callback 引用，而 `Timer` 只需要一个字符串名字。
+- **不用 `setTimeout`**：拿不到剩余时间，也没法在切场景时统一清掉。
+
+「只延迟一次」用 `Timer` 的单次接口，不要 `tween().delay().call()` 或 `setTimeout` 凑。
+
+### 组件动画的挂载要求
+
+`WidgetPopupScale` 等三个组件必须挂在界面根节点、且一个节点只挂一个——`code-spec` 管不到这一层，见 `prefab-spec.md` 第十节。代码侧只需要保证取组件的写法是 `this.node.getComponent(WidgetPopupScaleClose)?.close(...)`：取不到就跳过动画直接执行回调，不报错。现有 9 处都是这个写法，别改成断言。
+
+## 十三、节点创建与销毁
+
+`instantiate` 7 处、`addChild` 8 处、`destroy` 6 处。框架和业务的职责在这里必须分清，混淆的代价是关不掉的界面和清不掉的订阅。
+
+### Panel / Toast 只能由 `UIManager` 创建
+
+`UIManager` 内部完成 `instantiate → addChild → destroy` 全流程（`createPanel`、`createToast`、`close`）。业务侧写 `instantiate(panelPrefab)` 会绕过 `PanelLayer` 挂载、`UIManager` 的登记和 `close` 的统一清理，面板就再也关不掉了。
+
+业务只有两个入口：`createPanel(name)`、`createWidget(name, parent)`。
+
+### Widget 列表项由业务自己建
+
+动态列表（背包格、房间项、地图格、功能图标）是业务的职责，4 处写法一致：
+
+```ts
+// PanelBag / PanelArena / WidgetFunctions / PanelPracticeGame
+const node = instantiate(prefab);
+this.items.addChild(node);
+node.getComponent(WidgetBagItem)?.init(item);
+```
+
+`getComponent` 后面用 `?.`：Prefab 挂错脚本时不会崩，但那一项不会初始化——配合 `check-prefab.py` 能查出来。
+
+### 清空列表用 `destroyAllChildren`
+
+```ts
+// ❌ 现状：PanelArena:77、PanelPracticeGame:103
+this.gamezone.removeAllChildren();
+
+// ✅ 改成
+this.gamezone.destroyAllChildren();
+```
+
+`removeAllChildren` 只断开父子关系，**不调用子节点的 `onDestroy`**。被移除的 Widget 里的 `listen`、`onNotify`、`Monitor.addHook` 全部不会注销，回调仍指向已经不显示的界面。节点本身也要等 GC 才回收。
+
+这两个文件目前靠「移除后立刻重新创建」掩盖了问题，但旧节点上的 hook 已经在 `MonitorFactory` 里挂着了——切几次难度，玩家数据的 hook 就会多出几份。
+
+### 自己创建的节点自己负责
+
+- 动态创建且**不放进列表**的节点（弹窗、临时提示），关闭时 `destroy()`，不要只 `active = false`——后者会把订阅一起留着
+- 组建的节点在父界面 `onDestroy` 里统一清（`destroyAllChildren` 或逐个 `destroy`）
+- 不要对共享的 Prefab 资源调 `destroy`，只销毁 `instantiate` 出来的实例
+
+## 十四、错误处理与分层边界
+
+### 只在会抛错的边界 `try/catch`
+
+15 处 `try/catch`，分布很集中：
+
+| 位置 | 处数 | 为什么在那 |
+|---|---|---|
+| `core/network/ProtocolHandler.ts` | 8 | protobuf 编解码、WebSocket 收发 |
+| `core/network/Heartbeat.ts`、`RemoteSync.ts` | 2 | 同上 + 增量写入 |
+| `module/player/Cache.ts` | 3 | `localStorage`（可能被禁用、可能超配额） |
+| `core/monitor/Monitor.ts` | 1 | hook 回调里，防止一个界面抛错打断其他界面 |
+| `module/component/NetworkUI.ts` | 1 | 业务侧唯一一处，包的是网络重连调用 |
+
+**规则：只在「会 throw 的边界」捕获**——`JSON.parse`、`localStorage`、protobuf 编解码、WebSocket 构造。业务逻辑本身不 `try/catch`，用返回值判断：`{ err, res }`、`Code.OK`、`this.isValid`。
+
+理由不是"少写 try 更干净"，而是：**业务层包了 try，就把本该暴露的 bug 变成了静默失败**。一张配表字段写错，`catch` 里打一行日志，界面就空着——没人知道为什么空。
+
+`catch` 里必须做两件事之一：
+
+```ts
+try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+} catch (e) {
+    Logger.logfile(LOG.WARN, `Cache: parse ${key} failed, drop it`);  // 留痕
+    return null;                                                      // 明确降级
+}
+```
+
+- **不许空 catch**
+- **不许只 `console.log(e)` 然后继续往下走**——那等于假装没发生
+- 降级要写清楚降到什么（返回 null、用默认值、还是重试）
+
+### 分层判断的一个例外：纯算法服务
+
+第二节说「出现 `Bag`、`Room` 这类业务词汇 → `module`」，这条有个例外，项目里已经存在：
+
+`core/common/MapGenerator.ts` 是扫雷地图生成器，`import` 了 `@pb/game` 的 `Cell` / `MapType`，**满口玩法词汇**，但它在 `core/`，还在 `GameInit` 里注册进了 `Box`。
+
+它成立的原因是三条同时满足：
+
+1. **不碰节点**（没有 `Node` / `Component` 参数）
+2. **不碰网络和配表**（输入是数字，输出是二维数组）
+3. **需要全局唯一**（`Box.get(MapGenerator).generate(...)`）
+
+所以判断顺序改成三步，别只看词汇：
+
+| 问 | 是 → |
+|---|---|
+| 依赖节点、网络、配表？ | `module/`，跟着业务走 |
+| 需要全局唯一实例？ | `core/` + `Box.add`（像 `MapGenerator`） |
+| 只被一个模块用的无状态算法 | 放那个模块的目录，不要进 `core/` |
+
+严格按第三条，`MapGenerator` 应该在 `module/practice/`。它现在是全局服务，属于既有选择，登记在第十八节，不要求改——但如果新增的算法只服务一个模块，别学它。
+
+## 十五、禁止事项
 
 | 禁止 | 原因 |
 |---|---|
@@ -531,7 +705,7 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 | 同一流程混用 `Logger` 和 `console` | 排查时得搜两遍 |
 | 改 `@property` 类型或字段名后不同步 Prefab | 槽会静默变空，运行时才崩 |
 
-## 十三、新增一个界面的动作清单
+## 十六、新增一个界面的动作清单
 
 1. Prefab 命名 `PanelFoo` / `WidgetFoo`，放 `assets/resources/prefabs/<模块>/`
 2. 脚本同名放 `assets/script/module/<模块>/Foo.ts`，`@ccclass('PanelFoo')`
@@ -540,11 +714,13 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 5. 在编辑器里把节点拖到每个 `@property` 槽上——**这一步漏一个，那个槽就是 null**
 6. `Box.get(UIManager).createPanel('PanelFoo')` 或 `createWidget('WidgetFoo', parent)`
 7. 需要数据：`fetchTable` + `isValid` 检查；需要刷新：`addHook` + `onDestroy` 摘掉
-8. 自查：无空 `update`、`onDestroy` 里把订阅都注销了、跑一遍 `check-prefab-binding.py`
+8. 有动画：`tween` 存 `_tween`，重播前 `stop()`，`onDestroy` 里停；有定时：走 `Timer` 具名，`onDestroy` 里 `stopTick`
+9. 动态列表：`instantiate` + `addChild`，清空用 `destroyAllChildren`，不用 `removeAllChildren`
+10. 自查：无空 `update`、`onDestroy` 里把订阅都注销了、跑一遍第十七节的七条命令
 
-## 十四、自检
+## 十七、自检
 
-没有 lint，也没有测试，这五条命令就是全部的质量兜底。**新提交的代码应该零命中**，存量命中数记在注释里，用来判断有没有恶化：
+没有 lint，也没有测试，这七条命令就是全部的质量兜底。**新提交的代码应该零命中**，存量命中数记在注释里，用来判断有没有恶化：
 
 ```bash
 cd assets/script
@@ -568,6 +744,12 @@ grep -rn "resources\.load(" --include=*.ts module/ | wc -l
 
 # 5. @property 与 Prefab 的绑定是否完整（应为 0）
 python3 <workflow>/scripts/check-prefab-binding.py
+
+# 6. tween 没留引用，停不掉（基线 3 个文件，增量应为 0）
+grep -rl "tween(" --include=*.ts module/ | xargs grep -L "_tween"
+
+# 7. removeAllChildren，子组件 onDestroy 不触发（基线 2 处，增量应为 0）
+grep -rn "removeAllChildren()" --include=*.ts module/
 ```
 
 第 4 条只查 `module/`，不是全工程。基础设施层（资源、配表）当然要直接调 `resources.load`，那是它的职责；**规则是业务代码不许碰**。之前这条写成全工程扫描，跑出来 4 处全是 `ResourceManager` 和 `TableManager` 自己的实现，属于命令写错，不是代码违规。
@@ -576,11 +758,13 @@ python3 <workflow>/scripts/check-prefab-binding.py
 
 - 第 2 条列出**所有有异步但没做有效性检查的组件**，这是唯一一类会真的在运行时崩的问题；增量代码不许进这个列表
 - 第 5 条最容易被忽略：字段改名、类型改错、Prefab 没保存，都会让槽静默变空，运行时才 `Cannot read property of null`
+- 第 6 条查的是"这个文件用了 tween 但没存 `_tween`"，命中不代表一定有问题（一次性动画可以不留引用），但**被反复触发的动画必须能停**
+- 第 7 条命中说明有一批子组件的 `onDestroy` 从来没跑过，订阅和 hook 还在
 - 第 1、3 条是纯噪声，不影响运行，但会让人误以为那里有逻辑
 - 第 4 条守住"资源只走 map"这条线
 
 
-## 十五、存量问题
+## 十八、存量问题
 
 **这一节是基线的存量快照，不是规范要求。** 新项目的基线里，这三类应该是空的——留在这里是因为这个工程当时确实有这些东西，而且它们的处理方式有参考价值。
 
@@ -614,19 +798,22 @@ python3 <workflow>/scripts/check-prefab-binding.py
 | 问题 | 规模 | 为什么不动 |
 |---|---|---|
 | 异步缺 `isValid` 检查 | 15 个组件文件 | 只约束新增。一次性翻 15 个文件的异步链路，引入 bug 概率大于修掉的 |
-| 空 `update()` | 23 处 | 纯噪声。改动那些文件时顺手删 |
+| 空 `update()` | 24 处 | 纯噪声。改动那些文件时顺手删 |
 | Tab 缩进 | `Heartbeat.ts`、`ResourceManager.ts`、`utils.ts` | 3 个文件，下次改动时顺手转空格 |
 | `console` 与 `Logger` 混用 | `module` 下 6 处 | 两者都允许，不算问题；只在同一文件内保持统一 |
 | 裸字符串事件名 | 1 处（`PanelArena` 的 `onEvent("onCreateRoom")`） | 单点，改动时顺手挪进 `defines.ts` |
+| tween 不留引用 | `WidgetPopupScale`、`WidgetPopupScaleClose`、`WidgetHoverScale` | 三个都是"播完就停"的短动画，重复触发概率低；改的时候补 `_tween` 字段 |
+| `removeAllChildren` | 2 处（`PanelArena:77`、`PanelPracticeGame:103`） | 当前是"清空后立刻重建"，旧节点上的 hook 会累积；改动这两个界面时换成 `destroyAllChildren` |
+| `MapGenerator` 位置 | `core/common/MapGenerator.ts` | 已注册进 `Box` 当全局服务，移走要改 `GameInit` 和两处调用。新增算法别照抄这个位置 |
 
 ### 不打算做的
 
 - **不引入 ESLint / Prettier**：单人开发，工具链收益抵不上维护成本，全量格式化还会让 `git blame` 失效
-- **不补单元测试**：当前没有测试框架，也不打算建。质量兜底靠第十四节的自检命令
+- **不补单元测试**：当前没有测试框架，也不打算建。质量兜底靠第十七节的自检命令
 - **不做全量异步改造**：见上表
 
 
-## 十六、常见错误
+## 十九、常见错误
 
 | 现象 | 原因 | 怎么防 |
 |---|---|---|
@@ -640,3 +827,7 @@ python3 <workflow>/scripts/check-prefab-binding.py
 | 改完数据界面不刷新 | 直接改了 `player.data` 的副本，或没走 Monitor | 改真数据 + 走 hook |
 | 等待圈不转、某个元素不显示 | `@property` 字段在 Prefab 里没绑，槽是 null | 跑 `check-prefab-binding.py` |
 | 改字段名后该处功能静默失效 | Prefab 里还是旧 key，读出来是 null | 改名必须同步改 Prefab |
+| 缩放/位移动画越点越抖 | 上一次 tween 没停，两个 tween 同时改同一属性 | 存 `_tween`，重播前 `stop()` |
+| 控制台刷 `target is destroyed` | 节点销毁了，tween 还在跑 | `onDestroy` 里 `stop()` |
+| 重开界面后回调触发两次 | `removeAllChildren` 后旧组件的订阅没注销 | 用 `destroyAllChildren` |
+| 计时器停不掉 / 停了还在跑 | `startTick` 和 `stopTick` 用了不同的名字 | 名字存常量字段，两处引用同一个 |

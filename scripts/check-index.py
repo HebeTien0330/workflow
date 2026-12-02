@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = ROOT / "INDEX.md"
 
-IGNORE_NAMES = {"INDEX.md", "README.md"}
+IGNORE_NAMES = {"INDEX.md", "README.md", "AGENTS.md"}
 
 
 def scan_files():

@@ -14,7 +14,7 @@ Cocos 的 Prefab 里，组件的 @property 字段是以「字段名 = key」存�
 
 前两种会真的在运行时崩，且没有任何报错提示。本脚本把它们提前查出来。
 
-工程目录按优先级解析：命令行参数 > WORKFLOW_CLIENT_ROOT > baseline/local.json。
+工程目录按优先级解析：命令行参数 > WORKFLOW_CLIENT_ROOT > profiles/*/local.json。
 
 用法:
     python3 check-prefab-binding.py            # 用配置里的路径
@@ -52,23 +52,35 @@ CC_TYPES = {
 }
 
 
+def _config_paths():
+    """所有候选配置：profiles/<技术栈>/local.json。
+    多套 profile 并存时，取第一个填了 client_root 的。"""
+    prof = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "profiles")
+    if not os.path.isdir(prof):
+        return []
+    return [os.path.join(prof, d, "local.json")
+            for d in sorted(os.listdir(prof))
+            if os.path.exists(os.path.join(prof, d, "local.json"))]
+
+
 def project_root(arg=None):
-    """定位工程根：参数 > 环境变量 > baseline/local.json > 报错。"""
+    """定位工程根：参数 > 环境变量 > profiles/*/local.json > 报错。"""
     cand = arg or os.environ.get("WORKFLOW_CLIENT_ROOT")
     if not cand:
-        cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "..", "baseline", "local.json")
-        if os.path.exists(cfg):
+        for cfg in _config_paths():
             try:
                 with open(cfg, encoding="utf-8") as f:
                     cand = (json.load(f) or {}).get("client_root")
             except (json.JSONDecodeError, OSError):
-                cand = None
+                continue
+            if cand:
+                break
     if not cand:
         print("找不到工程目录。按优先级任选一种方式指定：\n"
               "  1. 命令行  python3 scripts/check-prefab-binding.py /path/to/client\n"
               "  2. 环境变量 export WORKFLOW_CLIENT_ROOT=/path/to/client\n"
-              "  3. 配置文件 cp baseline/local.example.json baseline/local.json 后填 client_root",
+              "  3. 配置文件 cp profiles/<技术栈>/local.example.json "
+              "profiles/<技术栈>/local.json 后填 client_root",
               file=sys.stderr)
         sys.exit(2)
     return os.path.abspath(os.path.expanduser(cand))

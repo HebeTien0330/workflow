@@ -2,7 +2,7 @@
 
 > 适用范围：Cocos Creator 3.x 项目的 `assets/resources/prefabs/`。**规则跨项目通用。**
 > 定位：**规范**，不是教程。图怎么命名看 `asset-spec.md`，脚本怎么写看 `code-spec.md`，这里只讲「节点怎么摆」。
-> 数字来源：`baseline/client-cocos2d.md`（2026-12-02 实测：23 个 Prefab、286 个节点、最大层级 5 层、`cc.Button` 为 0）。
+> 数字来源：`baseline.md`（2026-12-02 实测：23 个 Prefab、286 个节点、最大层级 5 层、`cc.Button` 为 0）。
 
 **怎么读这篇**：内容分两类。
 
@@ -11,7 +11,7 @@
 
 换项目只换基线，规则不动。凡是和基线冲突的地方，都写了实测数据和整改建议——不要求立刻全改，但**新增的 Prefab 不许再犯**。
 
-**贯彻方式跟规范本身要分开。** 基线项目靠「自觉 + 提交前跑一次第十五节的自检」，因为 Prefab 是结构化 JSON，一次性重构比改代码危险得多，不要为了"统一"去动不相关的界面。这条取舍可以变（比如接进 CI），但"改格式单独提交、不混在功能里"不变。
+**贯彻方式跟规范本身要分开。** 基线项目靠「自觉 + 提交前跑一次第十六节的自检」，因为 Prefab 是结构化 JSON，一次性重构比改代码危险得多，不要为了"统一"去动不相关的界面。这条取舍可以变（比如接进 CI），但"改格式单独提交、不混在功能里"不变。
 
 ## 一、和另外两份规范的分工
 
@@ -360,7 +360,98 @@ this.node.getComponent(WidgetPopupScaleClose)?.close(() => { ... });
 
 它只监听鼠标事件。放在 `WidgetFunc`（大厅功能图标）、`WidgetLobbyEntrance`（地图入口）上是合理的——这两个是 PC 端鼠标操作的主入口。但**不要把它当成"按下的反馈"**，触摸端完全没有效果，需要按下反馈就老实用 `TOUCH_START`/`TOUCH_END` 加 `tween`。
 
-## 十一、嵌套预制体：3 个父级，8 个实例
+## 十一、引擎组件怎么配
+
+Prefab 里除了 Sprite / Label / Widget / Layout，还有五类引擎组件。它们的共同点是**配错了不报错**，只是"点了没反应""滑不动""内容跑到框外"。
+
+### Mask：裁剪容器
+
+4 处，`type` 全部 `GRAPHICS_RECT`、`inverted = false`、同节点都有 `Graphics`（矩形区域由 `Graphics` 画出来，不需要额外贴图）。
+
+但**挂载位置四种都不一样**：
+
+| Prefab | 节点 | 节点上还有什么 |
+|---|---|---|
+| `PanelLobby` | `view`（ScrollView 的子节点） | `UITransform` |
+| `WidgetNewPlayer` | `roleListView` | `UITransform` + `ScrollView` |
+| `WidgetBagItem` | `count` | `UITransform` |
+| `PanelArena` | `PanelArena`（根节点） | `UITransform` + `BlockInputEvents` + 业务组件 |
+
+按用途分，只有前两种是"列表裁剪"，挂法应该统一：
+
+- **要裁剪滚动的列表** → ScrollView 的 `view` 子节点（`PanelLobby` 那种），不要和 `ScrollView` 挂同一节点
+- **要裁剪单个元素**（`count` 那种数字溢出裁掉）→ 挂在元素节点上，合理
+- **根节点挂全屏 Mask**（`PanelArena`）→ 用途不明（作者已不记得当初为什么加）。全屏裁剪会连带影响 Widget 依赖父级 `UITransform` 的判定，**新界面不要照抄**；要动这个界面时先确认它在挡什么，别在它上面再加东西
+
+`type` 不要用 `SPRITE_STENCIL`：那要给 `Mask` 再配一张 `Sprite` 当模板，项目里没有这种用法，引入就是两套并存。
+
+### ScrollView：三段式，少一层就滑不动
+
+2 处：`PanelLobby.lobbyMap`（横向）、`WidgetNewPlayer.roleListView`（纵向）。
+
+标准结构是三层：
+
+```
+ScrollView（挂 cc.ScrollView）
+└── view（挂 cc.Mask，负责裁剪）
+    └── content（挂 UITransform + Layout，所有内容放这里）
+```
+
+参数：
+
+| 参数 | 规定 |
+|---|---|
+| `horizontal` / `vertical` | 只开一个方向，另一个设 false |
+| `inertia` | true（惯性滑动） |
+| `cancelInnerEvents` | **必须 true**，否则拖动列表时会触发子按钮的点击 |
+
+**现状两处能滚，但靠的是兜底。** `content` 字段都是空的，内容直接挂在 `view`（或 ScrollView 节点本身）下面。引擎会在 `view` 下按名字找 `content` 子节点，这个兜底**实测成立**——两个列表都能正常拖动。
+
+问题是它依赖"子节点正好叫 `content`"：改结构、中间加一层、换节点名，滚动立刻失效，而且失效时只是"拖不动"，不报错、不提示。`WidgetNewPlayer` 还把 `ScrollView` 与 `Mask` 挂在了同一节点，跟 `PanelLobby` 的父子分离结构不一致——两种都能跑，说明引擎容忍度高，但不能据此认为随便挂都行。
+
+新增 ScrollView 按三段式建、`content` 用编辑器拖上去，不要依赖兜底。存量两处改动时一并调整，登记在第十七节。
+
+### BlockInputEvents：模态遮罩
+
+10 个 Prefab 都有，属于"每个弹窗的遮罩层标配"。
+
+它的唯一作用是**吞掉点击**，防止点到弹窗后面的界面。挂在全屏半透明遮罩节点上；挂在弹窗根节点会让弹窗里的按钮也点不动。
+
+漏挂的表现很具体：**弹窗打开后，后面的界面还能点**。
+
+### EditBox：三个必设项
+
+3 处：`PanelStart` 的账号/密码（`maxLength` 16）、`PanelArena` 的房间号（`maxLength` 20）。
+
+- **`maxLength` 必须设**。不设的话用户能粘贴任意长度，服务端再拒绝就是一次白跑的请求
+- `inputMode` 按用途选：纯数字用 `NUMERIC`，其余 `ANY`。**格式校验不要靠它**，`NUMERIC` 只改键盘，粘贴照样能进非数字
+- **不要给 EditBox 加 `Mask`**，它自己会裁剪输入区
+
+### ProgressBar：两种进度条别混
+
+引擎 `cc.ProgressBar` 4 处，`mode` 全部 `HORIZONTAL`、`barSprite` 都绑了（`WidgetCreateRoom`、`WidgetExpLine`、`WidgetPlayerInfo`、`PanelStart`）。
+
+项目里还有自定义的 `WidgetProgressBar`（`module/component/`），带 tween 平滑动画。分工：
+
+| 场景 | 用哪个 |
+|---|---|
+| 静态展示（经验条、关卡进度） | `cc.ProgressBar` |
+| 数值变化要平滑过渡 | `WidgetProgressBar`（带 tween） |
+
+两者都挂上去就是两个东西抢同一个 `barSprite`，表现是进度条跳到一半又跳回去。
+
+### 一张对照表
+
+| 组件 | 处数 | 一条硬规定 |
+|---|---|---|
+| `BlockInputEvents` | 10 | Modal 遮罩必挂 |
+| `Mask` | 4 | `GRAPHICS_RECT` + 同节点 `Graphics` |
+| `ProgressBar` | 4 | `HORIZONTAL`，不叠加 `WidgetProgressBar` |
+| `EditBox` | 3 | 必设 `maxLength` |
+| `ScrollView` | 2 | 三段式，`cancelInnerEvents = true` |
+| `cc.Button` | 0 | 用 `TOUCH_END` + 代码，见第七节 |
+
+## 十二、嵌套预制体：3 个父级，8 个实例
 
 | 父 Prefab | 嵌套的 | 实例数 | 属性覆盖 |
 |---|---|---|---|
@@ -382,7 +473,7 @@ this.node.getComponent(WidgetPopupScaleClose)?.close(() => { ... });
 
 4. **子预制体的根节点必须有 `UITransform`**。`WidgetPlayerInfo` 的根节点没有，它内部 `expinfo` 下的 `lbName` 挂了 Widget（左边吸附）——这个 Widget 的父节点是 `expinfo`，有 `UITransform`，所以现在没算错。但只要有人在 `WidgetPlayerInfo` 根节点下直接加 Widget，就会踩到第三节那个坑。
 
-## 十二、和代码的绑定
+## 十三、和代码的绑定
 
 Prefab 里组件的字段是**以字段名为 key** 存的：
 
@@ -399,7 +490,7 @@ Prefab 里组件的字段是**以字段名为 key** 存的：
 
 这一环有专门的检查：`scripts/check-prefab-binding.py`，配合本文的 `check-prefab.py`，一个查绑定、一个查结构。
 
-## 十三、提交与协作
+## 十四、提交与协作
 
 Prefab 是 JSON 数组，但里面全是 `{"__id__": 数字}` 这种**数组下标引用**。任何一次保存都会重排下标，两个人同时改一个 Prefab，git 冲突基本无法手工合并。
 
@@ -409,7 +500,7 @@ Prefab 是 JSON 数组，但里面全是 `{"__id__": 数字}` 这种**数组下�
 - **不手改 Prefab JSON**，除非是批量脚本化改造（比如统一改 `sizeMode`）——那种情况也要先备份、改完用编辑器打开逐个确认，再提交
 - 改完 Prefab，跑一次 `check-prefab.py` 和 `check-prefab-binding.py`，零硬错误再提交
 
-## 十四、新增一个界面的动作清单（Prefab 侧）
+## 十五、新增一个界面的动作清单（Prefab 侧）
 
 1. 在 `assets/resources/prefabs/<模块>/` 新建 Prefab，**文件名 = 类名**：`PanelFoo` / `WidgetFoo`
 2. 根节点改名成同名，加 `UITransform`，Panel 设 `1344×750`、锚点居中、坐标 `(0,0)`、缩放 `1`
@@ -418,9 +509,10 @@ Prefab 是 JSON 数组，但里面全是 `{"__id__": 数字}` 这种**数组下�
 5. 可拉伸的框设 `SLICED` + `CUSTOM` + border；图标保持 `TRIMMED`；数据文案的 Label 设 `CLAMP`
 6. 点击节点用容器式：容器 `UITransform` + 子 `bg`/`lb`，容器尺寸略大于视觉
 7. 全屏 Panel 根节点挂 `BlockInputEvents`；需要关闭动画的挂 `WidgetPopupScaleClose`（只挂一个）
-8. 回代码写 `.ts`，`@property` 全部拖槽，然后在客户端仓库跑 `python3 tools/genImagePathMap.py`、在本仓库跑下面两个自检
+8. 用到的引擎组件按第十一节配：滚动列表走三段式、输入框设 `maxLength`、进度条二选一、列表裁剪的 `Mask` 挂 `view` 子节点
+9. 回代码写 `.ts`，`@property` 全部拖槽，然后在客户端仓库跑 `python3 tools/genImagePathMap.py`、在本仓库跑下面两个自检
 
-## 十五、自检
+## 十六、自检
 
 ```bash
 # <workflow> 指本仓库根目录
@@ -428,7 +520,7 @@ python3 <workflow>/scripts/check-prefab.py              # 结构
 python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 ```
 
-脚本不写死工程路径，按「命令行参数 > `WORKFLOW_CLIENT_ROOT` > `baseline/local.json`」的顺序找，规则见 `baseline/README.md`。
+脚本不写死工程路径，按「命令行参数 > `WORKFLOW_CLIENT_ROOT` > `local.json`」的顺序找，规则见 `README.md`。
 
 `check-prefab.py` 把检查项分成三档：
 
@@ -442,7 +534,7 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 
 这条命令要成为习惯，原因很简单：Prefab 的问题**全部是静默的**。九宫格没改 `CUSTOM`、按钮尺寸小了一像素、Widget 父节点缺组件——运行时一个警告都没有，只有"看着不对"。人眼在编辑器里看不出这些，脚本能。
 
-## 十六、存量问题登记
+## 十七、存量问题登记
 
 **这一节是基线的存量快照，不是规范要求。** 新项目的基线里应该全是空的。
 
@@ -473,6 +565,8 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 | 放大拼尺寸 | 10 处（`imgStar1~5`、`bg`、`imgBg`、`imgSky`、`role`×2） | 清晰度损失，不是错。等美术出图时一起换 |
 | 缩小拼尺寸 | 17 处 | 2x 图的标准用法，可接受。只需注意同界面别混用 |
 | 节点坐标带小数 | 23 个节点 | 编辑器拖拽噪声（`0.3333`、`-1.2317`）。等比缩放下看不出差别 |
+| ScrollView 结构不标准 | 2 处（`PanelLobby.lobbyMap`、`WidgetNewPlayer.roleListView`） | `content` 未绑定，靠引擎按名字兜底，**实测能滑动**。但改结构或改节点名就会静默失效。`WidgetNewPlayer` 还把 `ScrollView` 与 `Mask` 挂同一节点。改动这两个界面时按第十一节的三段式一并调整 |
+| Mask 挂载位置不统一 | 4 处，四种位置 | 见第十一节。列表裁剪应统一挂 `view` 子节点；`PanelArena` 根节点那处**用途不明**，暂不动，新界面不要照抄 |
 
 ### 不打算做的
 
@@ -480,12 +574,17 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 - **不改存量层级**：`PanelBag` 46 个节点已经是整理过的状态，再拆只会增加一次性风险
 - **不给每个节点写脚本注释**：节点名 + 分组壳已经够表达结构
 
-## 十七、常见现象 → 原因
+## 十八、常见现象 → 原因
 
 | 现象 | 原因 | 怎么防 |
 |---|---|---|
 | `create()` 返回 `undefined`，无报错 | 名字前缀不是 `Panel`/`Widget`/`Toast`，分发不到 | 文件名、根节点名、类名、map key 四者一致 |
 | `Resource key not found` | Prefab 没登记 `resourcesMap` | 跑 `check-prefab.py` 的"未登记"那条 |
+| 列表拖不动 | ScrollView 缺 `content`，或 `horizontal`/`vertical` 两个都为 false | 三段式结构 + 开一个方向 |
+| 拖列表时误触里面的按钮 | `cancelInnerEvents` 关掉了 | 设 true |
+| 弹窗打开后还能点后面的界面 | 遮罩层漏挂 `BlockInputEvents` | 每个 Modal 遮罩必挂 |
+| 输入框能粘贴超长文本 | `maxLength` 没设 | 按字段含义设一个上限 |
+| 进度条跳一半又弹回去 | `cc.ProgressBar` 和 `WidgetProgressBar` 同时作用于同一个 `barSprite` | 二选一 |
 | 运行时界面整体偏移（Prefab 里看是居中的） | 根节点坐标不是 `(0,0)`，`addChild` 不会重置 | 根节点坐标归零 |
 | 界面比设计稿大一圈/小一圈 | 根节点缩放不是 `1`，或 `WidgetPopupScale.targetScale` 被改过 | 根节点缩放 `1`；改大小动 `UITransform` |
 | 按钮/面板边框拉伸变形 | 九宫格用了 `TRIMMED`，或 `SIMPLE` 图被 `CUSTOM` 硬拉 | 拉伸类一律 `SLICED` + `CUSTOM` + border |

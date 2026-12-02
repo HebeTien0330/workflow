@@ -2,7 +2,7 @@
 
 > 适用范围：Cocos Creator 3.x 项目的 `assets/resources/`。**规则跨项目通用；前缀字母表属于基线，可以整体换掉。**
 > 定位：**规范**，不是流程。随时查，不需要触发。
-> 数字来源：`baseline/client-cocos2d.md`（2026-12-02 实测：169 图 + 23 预制体，映射表 160 条）。
+> 数字来源：`baseline.md`（2026-12-02 实测：169 图 + 23 预制体，映射表 160 条）。
 
 **怎么读这篇**：文中「现状」「现在」一律指基线快照，用来证明规则不是空谈，**不是标准值**。第一节是机制，后面是命名。机制讲「加载链怎么走」——这条链决定了所有命名规则，换个项目只要重新确认这条链，规则大概率原样成立。命名部分的**字母前缀表**是单个项目的约定，属于基线：`A`/`B`/`C` 各代表什么没有普适性，但「前缀要能表达归属」「一个前缀只对一个目录」「新模块从空闲字母取」这三条是规则。
 
@@ -136,21 +136,21 @@ R-Architect-icon.png        加用途后缀
 2. 一个前缀只对一个目录，不共用。同字母出现在两个目录（下面 `B` 就是），说明分类出问题了。
 3. 新模块从空闲字母里取，取完登记回这张表，别临时造后缀。
 
-下面这张表是**基线项目的分配现状**，换项目整体替换：
+下面这张表是**基线项目的分配现状**，换项目整体替换。第四列是按 `resourcesMap` 核对出来的**未登记数**——它就是缺口本身，比文件数有用：
 
-| 前缀 | 目录 | 文件数 | 备注 |
-|---|---|---|---|
-| `A` | `A-arena` | 23 | |
-| `B` | `B-background` | 8 | **整改中，见第五节** |
-| `B` | `B-bag` | 18 | 保留 |
-| `C` | `C-common` | 29 | |
-| `F` | `F-font` | 1 | 位图字体贴图 |
-| `G` | `G-grid` | 7 | |
-| `I` | `I-icon` | 2 | |
-| `L` | `L-lobby` | 17 | |
-| `P` | `p-practice` | 8 | 目录待改大写 |
-| `R` | `R-role` | 31 | |
-| `S` | `S-start` | 25 | |
+| 前缀 | 目录 | 文件数 | 未进 map | 备注 |
+|---|---|---|---|---|
+| `A` | `A-arena` | 23 | 0 | 其中 `add.png` 没有前缀，key 就叫 `add` |
+| `B` | `B-background` | 8 | 0 | **前缀冲突，整改中，见第五节**；map 里有 1 条指向已删文件 |
+| `B` | `B-bag` | 18 | 0 | 保留 |
+| `C` | `C-common` | 29 | **4** | `C-btnReturn`、`C-clock`、`C-timeLine`、`C-timeLineBg` |
+| `F` | `F-font` | 1 | 1 | 位图字体贴图，**本就不用进**，见第七节 |
+| `G` | `G-grid` | 7 | 0 | |
+| `I` | `I-icon` | 2 | 0 | |
+| `L` | `L-lobby` | 17 | 0 | |
+| `P` | `p-practice` | 8 | **4** | `P-lose`、`P-settleBg`、`P-timeBg`、`P-win`；目录待改大写 |
+| `R` | `R-role` | 31 | 0 | |
+| `S` | `S-start` | 25 | **25** | 整个目录没登记 |
 
 **已占用**：`A B C F G I L P R S`
 **预留给整改**：`D`
@@ -279,6 +279,22 @@ WidgetPopup.prefab         通用弹窗
 
 反例是 `S-start`：25 张图一条没登记，靠「反正都在预制体里」撑着。这种做法在单模块能活，一旦表里引用就崩。**这一条需要补齐**，见第十三节。
 
+### 当前的登记缺口
+
+按目录核对（160 条 map ↔ 192 个资源 + 23 个 Prefab，2026-12-02）：
+
+| 目录 | 文件 | 未登记 | 说明 |
+|---|---|---|---|
+| `S-start` | 25 | **25** | 整个目录没进 map |
+| `C-common` | 29 | **4** | `C-btnReturn`、`C-clock`、`C-timeLine`、`C-timeLineBg` |
+| `p-practice` | 8 | **4** | `P-lose`、`P-settleBg`、`P-timeBg`、`P-win` |
+| `F-font` | 1 | 1 | 位图字体贴图，由 `BitmapFont` 按 uuid 引用，**本来就不该进** |
+| 其余 8 个目录 | 118 | 0 | |
+
+`S-start` 显眼，但 `C-common` 那 4 张更危险：`C-btnReturn` 这个名字看起来就像按钮在用的，实际上 map 里没有——哪天有人写 `loadSprite("C-btnReturn")`，崩在打开界面的那一刻。**名字像被引用 ≠ 已经登记。**
+
+`F-font` 那一张是唯一的合法例外：字体贴图由字体资源间接引用，按 key 取不到也不需要取。除它之外，"全量登记"没有第二个例外。
+
 ## 八、改名会断什么
 
 ### 静态引用——改名安全
@@ -364,7 +380,7 @@ C-ageLimit          -> images/C-common/C-ageLimit
 ## 十二、自检
 
 ```bash
-# <workflow> 指本仓库根目录；脚本按 参数 > 环境变量 > baseline/local.json 找工程
+# <workflow> 指本仓库根目录；脚本按 参数 > 环境变量 > local.json 找工程
 python3 <workflow>/scripts/check-assets.py
 ```
 
@@ -411,6 +427,7 @@ python3 <workflow>/scripts/check-assets.py
 | map 悬空 2 条 | `B-backgroundImage-1`、`C-ageLimit` | 谁用到谁崩 | P1 |
 | `B` 前缀冲突 | `B-background` / `B-bag` | 合图分包没法按前缀分组 | P1 |
 | `S-start` 未进 map | 25 张 | 表里一引用就崩 | P1 |
+| 零散未登记 8 张 | `C-common` 4 张、`p-practice` 4 张 | 名字像被引用，实际取不到；`C-btnReturn` 尤其容易被误用 | P1 |
 | 旧状态图残留 | `S-btnLoginPress` / `S-btnLoginGray` / `S-btnGuestPress` | 无人引用，误导后来人 | P2 |
 | 命名 6 条 | 见自检告警 | 搜索和分组容易漏 | P2 |
 | 拼写 `fouce` ×2 | `A-fouce.png`、`A-modeFouce.png` | 应拼 `focus`。目前只被 Prefab 按 uuid 引用，改名不会断图，但按名字搜不到 | P3 |

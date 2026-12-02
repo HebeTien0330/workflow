@@ -11,8 +11,8 @@
 | 引擎 | Cocos Creator 3.8.5 | `package.json` → `creator.version` |
 | 类型 | 2D UI（无 3D 场景节点） | 场景里只有 `Canvas` / `Camera` |
 | 设计分辨率 | 1344 × 750 | `settings/v2/packages/project.json` → `general.designResolution` |
-| 适配方式 | 等比缩放，一套图适配所有屏幕 | 见 `development/client/asset-spec.md` 第九节 |
-| 工程根 | `~/develop/client`（本机示例） | `baseline/local.json` |
+| 适配方式 | 等比缩放，一套图适配所有屏幕 | 见 `asset-spec.md` 第九节 |
+| 工程根 | `<本机绝对路径>` | `local.json` |
 | 脚本语言 | TypeScript | `assets/script/**/*.ts` |
 
 ## 二、目录约定
@@ -53,7 +53,7 @@ resourcesMap.json[key] → 相对路径
 
 - 映射表由 `tools/genImagePathMap.py` 从磁盘扫出，也可手改；两者不一致时会漂。
 - **派生规则**：新增资源必须登记 map，否则运行时崩；改名必须同时改 map 的 key 和路径。
-- 反例价值：静态引用（Prefab 按 uuid 引用）不查 map。所以「没登记 map 的图」能在编辑器里正常显示，只在代码按 key 取它时才炸。这个缺口正是 `development/client/asset-spec.md` 里 `S-start` 那 25 张图的隐患。
+- 反例价值：静态引用（Prefab 按 uuid 引用）不查 map。所以「没登记 map 的图」能在编辑器里正常显示，只在代码按 key 取它时才炸。这个缺口正是 `asset-spec.md` 里 `S-start` 那 25 张图的隐患。
 
 ### 3.2 界面创建：只挂载，不排版
 
@@ -104,6 +104,10 @@ Box.add(instance)    → 在入口脚本里注册一次
 | `cc.Button` | 0（点击全走代码 `node.on`） | `check-prefab.py` |
 | 图片 | 169 | `find …/images -name "*.png" \| wc -l` |
 | 映射表条目 | 160 | `check-assets.py` |
+| `tween` 调用 | 8 处，其中 3 处不存引用（停不掉） | `grep -rn "tween(" assets/script` |
+| `try/catch` | 15 处，全部在 `core/` 的 IO 边界 + `NetworkUI` | `grep -rn "try {" assets/script` |
+| `schedule` / `setTimeout` | 12 / 13，**全部在 `core/`**，业务层 0 | `grep -rn "schedule(\|setTimeout" assets/script` |
+| 引擎组件（Prefab 内） | `BlockInputEvents` 10、`Mask` 4、`ProgressBar` 4、`EditBox` 3、`ScrollView` 2 | 解析 `.prefab` 的 `__type__` |
 
 ## 六、存量问题索引
 
@@ -111,9 +115,9 @@ Box.add(instance)    → 在入口脚本里注册一次
 
 | 类别 | 位置 | 当前状态 |
 |---|---|---|
-| 代码 | `development/client/code-spec.md` 第十五节 | 已清理 `WidgetProgressBar2.ts`；`@property` 类型收紧 8 处 |
-| 资源 | `development/client/asset-spec.md` 第十三节 | 3 条硬错误（2 条 map 悬空、1 条配表引用缺图）、10 张可删候选 |
-| 预制体 | `development/client/prefab-spec.md` 第十六节 | 0 条硬错误、21 条告警、14 条提示 |
+| 代码 | `code-spec.md` 第十八节 | 已清理 `WidgetProgressBar2.ts`；`@property` 类型收紧 8 处；另有 tween 未停 3 处、`removeAllChildren` 2 处登记未改 |
+| 资源 | `asset-spec.md` 第十三节 | 3 条硬错误（2 条 map 悬空、1 条配表引用缺图）、零散未登记 8 张、10 张可删候选 |
+| 预制体 | `prefab-spec.md` 第十七节 | 0 条硬错误、21 条告警、14 条提示；ScrollView 结构 2 处、Mask 位置 4 种 |
 | 命名 | 同上两篇 | `A-fouce.png` / `A-modeFouce.png` 拼写待改（P3） |
 
 三篇规范的「存量」章节写的是这份快照下的判断。**新项目的基线里，这三节应该全是空的**——不是规范要求你有缺陷，而是这个工程当时确实有。
@@ -121,7 +125,7 @@ Box.add(instance)    → 在入口脚本里注册一次
 ## 七、采集命令
 
 ```bash
-cp baseline/local.example.json baseline/local.json   # 首次
+cp local.example.json local.json   # 首次
 
 python3 scripts/check-assets.py            # 资源与映射表
 python3 scripts/check-prefab.py            # 预制体结构

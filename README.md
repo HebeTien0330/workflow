@@ -1,138 +1,137 @@
 # workflow
 
-一套可以搬到下个项目的工作流骨架。**规则跨项目复用，事实跟着项目走。**
+一套给 AI 和人共用的工作流。**方法跨项目复用，标准跟着技术栈走，事实跟着项目走。**
 
-## 两层结构
+## 三层结构
 
 这是整个仓库的设计前提，先看清再往下读：
 
-| 层 | 目录 | 里面是什么 | 换项目怎么办 |
+| 层 | 位置 | 里面是什么 | 换项目 / 换技术栈 |
 |---|---|---|---|
-| **规则** | `design/` `development/` `product/` | 流程步骤、判断标准、常见坑 | 原样带走 |
-| **基线** | `baseline/` | 设计分辨率、目录约定、核心机制、实测数字、存量清单 | 重新采一遍 |
+| **协议** | `AGENTS.md` | AI 怎么干活：必须做什么、必须停在哪、交付什么格式 | 不动 |
+| **流程** | `core/` `design/` `development/` `product/` | 怎么做事、怎么算做完 | 原样带走 |
+| **标准** | `profiles/<技术栈>/` | 这个技术栈什么算对 + 这个项目实测是多少 | 换一份 |
 
-三篇规范（代码 / 资源 / Prefab）在规则层，但它们的**数字全部引自基线**。所以换项目时规范一个字不用改，只换基线——这是两层的全部意义。
+分三层的理由很具体：如果规范里写「现状 23 个组件」，下一个项目有 40 个，读的人会以为 40 是不合规的。规则和事实混写，文档就只能在原地用。
 
-分不开的话，规范里的「现状 23 个 Prefab」就变成了标准，下一个项目 40 个 Prefab 会觉得"不合规"。
+判断某句话属于哪层：**换一个技术栈，它还成立吗？** 成立进流程层，不成立进 `profiles/`。
+
+## 怎么用
+
+```
+AGENTS.md  →  INDEX.md  →  命中那篇流程  →  （流程提到时才看 profiles/）
+   30 秒        10 秒          按需             按需
+```
+
+**不要为了"了解背景"通读。** `profiles/` 里几百行都是某个项目的细节，跟本次任务通常无关。
 
 ## 目录
 
-| 目录 | 中文 | 覆盖范围 |
+```
+AGENTS.md                  AI 工作协议：唯一入口，每次开工必读
+INDEX.md                   关键词索引：任务特征 → 文件
+_skeleton.md               流程模板（六段结构）
+
+core/                      通用流程，不含任何技术名词
+├── task-intake.md         接活：分类、判据、边界
+├── before-change.md       摸底：现状、先例、影响面、假设
+├── verify.md              验证：L0 能跑 / L1 自检 / L2 行为 / L3 影响面
+├── deliver.md             交付：固定五节
+└── spec-writing.md        怎么写规范（元规则）
+
+design/                    设计：切图交付、命名
+development/               开发：协议、分支、客户端、服务端
+product/                   产品：需求评审、排期、验收
+
+profiles/                  技术栈标准，按项目加载
+└── cocos-client/          Cocos Creator 3.x：三篇规范 + 基线 + 脚本
+
+scripts/                   自检脚本
+```
+
+`development/` 再分一层，因为两端流程几乎不重合。跨端流程（协议、分支、自测）留在根目录——放进子目录的话，做客户端的人不会去翻服务端目录，最后两边各做一套。
+
+## 流程和标准不是一回事
+
+这是最容易混的一点，也是这套东西能不能复用的关键：
+
+| | 流程 | 标准 |
 |---|---|---|
-| `design/` | 设计 | 视觉稿、UI 切图、交付命名、走查 |
-| `development/` | 开发 | 协议、分支、自测；下分前端与后端 |
-| `product/` | 产品 | 需求、排期、验收 |
-| `baseline/` | 基线 | 项目事实，不是流程 |
-| `scripts/` | 自检 | 把规范变成可执行检查 |
+| 回答 | 怎么走：先做什么、产出什么 | 什么算对：命名、结构、格式 |
+| 例子 | 接切图 → 核对参数表 → 替换控件 → 自检 | 控件节点用 `Btn-` 前缀，根坐标归零 |
+| 换个引擎 | 照样成立 | 作废 |
+| 放哪 | `core/` `design/` `development/` `product/` | `profiles/` |
 
-`development/` 再分一层，因为两端的流程几乎不重合：
+举个具体的：`development/client/ui-implementation.md` 讲「接切图到上线」这条路径（流程）；控件怎么命名、Prefab 层级怎么摆，在 `profiles/cocos-client/`（标准）。
 
-```
-development/
-├── protocol-change.md   跨两端，留在根
-├── client/              前端 · 客户端
-└── server/              后端 · 服务端
-```
+## 一个流程长什么样
 
-跨职能的流程放在**发起方**那一侧。例如「切图交付」由设计发起、开发接收，放在 `design/`。
+每个流程 `.md` 固定六段，顺序不要调。模板见 `_skeleton.md`：
 
-跨端的流程放在 `development/` 根目录，不放进任何一端。放在子目录里的跨端流程，做客户端的人不会去翻服务端目录，最后两边各做一套。
-
-## 一个工作流长什么样
-
-每个 `.md` 是一个独立流程，固定六段，顺序不要调。模板见 `_skeleton.md`：
-
-1. **触发条件** — 什么时候该启动这个流程
-2. **输入** — 开始前必须拿到的东西，缺了怎么办
+1. **触发条件** — 什么时候该启动
+2. **输入** — 开始前必须拿到什么，缺了怎么办
 3. **步骤** — 执行顺序，每步一个动作
-4. **产出** — 交付物、存放位置、格式要求
-5. **验收** — 什么算做完了，谁签字
-6. **常见坑** — 之前踩过的，写在这里避免重复
+4. **产出** — 交付物、位置、格式
+5. **验收** — 什么算做完
+6. **常见坑** — 踩过的，写下来避免重犯
 
-六段里最有价值的是**输入**和**常见坑**。步骤谁都会写，但「上游没给参数表就开工」和「切图命名带空格导致打包失败」这类教训，不写下来每次都会重犯。
-
-规范类文档（`code-spec` / `asset-spec` / `prefab-spec`）不走六段，它们是随时查阅的判定标准，不是有始有终的流程。
-
-## 命名约定
-
-`<动作>-<对象>.md`，动词在前，全小写连字符。
-
-```
-ui-slice-handoff.md      切图交付
-protocol-change.md       协议改动
-requirement-review.md    需求评审
-```
-
-不要用 `设计流程v2最终版.md` 这种名字。版本由 git 管，文件名只描述它是什么。
-
-## 新增一个流程
-
-```bash
-cp _skeleton.md development/client/asset-loading.md
-```
-
-`_` 开头的文件不参与流程索引，只在复制时用。
-
-写完必须回 `INDEX.md` 对应分类加一行，否则等于没建——AI 和我自己都找不到它。加完跑一次校验：
-
-```bash
-python3 scripts/check-index.py
-```
+六段里最有价值的是**输入**和**常见坑**。步骤谁都会写，但「上游没给参数表就开工」这类教训，不写下来每次都会重犯。
 
 ## 索引是唯一入口
 
-`INDEX.md` 是这套东西能自动运转的关键。它按「任务特征」关键词索引每个流程，AI 拿到任务后先查它、再决定读哪一篇。
+`INDEX.md` 按「任务特征」关键词索引，AI 拿到任务先查它再决定读哪篇。
 
-索引要短（控制在 80 行内），因为每次任务都会读它；细节都在具体流程文件里，按需展开。索引一旦写成流水账，就等于把全库加载回来了。
+索引要短（80 行内），因为每次任务都会读；细节都在具体文件里。索引一旦写成流水账，等于把全库加载回来。
 
-改了流程文件却不改索引，是最常见的腐坏方式。所以有了 `scripts/check-index.py`——它比对索引和磁盘，报断链（索引有、文件没）、遗漏（文件有、索引没）、状态过期（标了待写但文件已在）。
-
-## 基线
-
-三篇规范里的每个数字、每条路径，出处都在 `baseline/client-cocos2d.md`。换项目时：
-
-```bash
-cp baseline/_template.md baseline/<项目名>.md   # 填事实
-cp baseline/local.example.json baseline/local.json   # 指路径
-```
-
-细节见 `baseline/README.md`。一句话：**基线是可替换的实测快照，不是标准。**
+改了流程却不改索引，是最常见的腐坏方式。所以有 `scripts/check-index.py`——比对索引与磁盘，报断链、遗漏、状态过期。
 
 ## 自检脚本
 
-四个脚本。前三个都不写死路径，按「命令行参数 > `WORKFLOW_CLIENT_ROOT` > `baseline/local.json`」的顺序找工程：
-
 ```bash
-python3 scripts/check-assets.py     [客户端根目录]   # 资源与映射表三方比对
-python3 scripts/check-prefab.py     [客户端根目录]   # Prefab 结构、几何、命名
-python3 scripts/check-prefab-binding.py [客户端根目录]  # @property 与 Prefab 绑定
-python3 scripts/check-index.py                      # 索引自身一致性
+python3 scripts/check-index.py                        # 索引一致性（任何项目都跑）
+python3 scripts/check-assets.py     [客户端根目录]     # 资源与映射表三方比对
+python3 scripts/check-prefab.py     [客户端根目录]     # Prefab 结构、几何、命名
+python3 scripts/check-prefab-binding.py [客户端根目录] # @property 与 Prefab 绑定
 ```
 
-**`check-assets.py`** 比对人、映射表、配置表三方。抓的是「映射表指向不存在的文件」这类问题——调用的那一刻才崩，编辑器里一切正常。
+后三个不写死路径，按「命令行参数 > `WORKFLOW_CLIENT_ROOT` > `profiles/*/local.json`」找工程，找不到就报错退出，不会拿别的项目的数凑。
 
-**`check-prefab-binding.py`** 守 Cocos 里最容易静默失效的一环。Prefab 里组件字段以「字段名 = key」存储，改了字段名或类型却不同步 Prefab，槽位变 `null`，**运行时不报错，直到访问它的属性才崩**。它查三种情况：字段缺失、类型不符、残留已删字段。
+**`check-assets.py`** 抓「映射表指向不存在的文件」——调用的那一刻才崩，编辑器里一切正常。
 
-**`check-prefab.py`** 守 Prefab 自己的几何与结构：根节点被拖偏、九宫格忘了改 `CUSTOM`、同一组件挂两遍、`Widget` 的父节点没 `UITransform`。这些都不报错，只是"看着不对"，人眼在编辑器里查不出来。
+**`check-prefab-binding.py`** 守最容易静默失效的一环：组件字段以「字段名 = key」存储，改了字段名却不同步 Prefab，槽位变 `null`，运行时不报错，直到访问它才崩。
 
-三个脚本都不假设工程目录叫什么名字，也不假设设计分辨率——`check-prefab.py` 从工程设置里读，读不到就跳过那项检查，不会拿上一个项目的数套过来。
+**`check-prefab.py`** 守 Prefab 自己的几何与结构：根节点被拖偏、九宫格忘了改 `CUSTOM`、同一组件挂两遍。这些都不报错，只是"看着不对"，人眼查不出来。
 
-基线项目跑出的结果记在 `baseline/client-cocos2d.md` 第六节，附存量清单。
+## 加一个流程
 
-## 搬到新项目
+```bash
+cp _skeleton.md core/新流程名.md     # 通用方法
+cp _skeleton.md design/新流程名.md   # 某职能的流程
+```
 
-1. 复制整个仓库（或 `git clone` 到新位置）
-2. `cp baseline/_template.md baseline/<新项目>.md`，按表填。每项都标了「从哪看」，不用猜
-3. `cp baseline/local.example.json baseline/local.json`，把 `client_root` 指到工程目录
-4. 跑三个自检，把输出填进基线的「规模」和「存量」
-5. 删掉 `baseline/client-cocos2d.md`（或留着当参照），改 `INDEX.md` 里指向基线的行
-6. 如果 `workflow-router` skill 在这台机器上，改它 `SKILL.md` 里写死的仓库路径
+写完回 `INDEX.md` 对应分区加一行，跑 `python3 scripts/check-index.py`。
 
-不用改的：`design/` `development/` `product/` 下所有流程，以及三篇规范。
+先看 `core/spec-writing.md`：每条规则要能说出违反后的**具体现象**，说不出来的删掉。判断文档该放哪层，用同一个问题——换技术栈还成立吗。
+
+## 换项目 / 换技术栈
+
+**同技术栈换项目**——只换 `profiles/cocos-client/baseline.md`：
+
+```bash
+cp profiles/cocos-client/_template.md profiles/cocos-client/baseline.md   # 按表填事实
+cp profiles/cocos-client/local.example.json profiles/cocos-client/local.json
+# 填 client_root，跑三个脚本，把输出填进基线的「规模」和「存量」
+```
+
+三篇规范一个字不用改——它们只引用基线，不复制数字。
+
+**换技术栈**——在 `profiles/` 下新建目录，照 `cocos-client/` 的结构放标准、基线、脚本，回 `INDEX.md` 加一节。上层 `core/`、`design/`、`development/`、`product/` 全部不动。
+
+细节见 `profiles/README.md`。
 
 ## 和技能仓库的关系
 
-这里写的是**人照着做的流程**，能读、能评审、能贴进周会。
-`~/git/workbuddy-skills` 里写的是**AI 照着执行的流程**，`SKILL.md` 格式，带 frontmatter 和 allowed-tools。
+这里写的是**人能读的流程**：能评审、能贴进周会。
+`~/git/workbuddy-skills` 里是**AI 能执行的版本**：`SKILL.md` 格式，带 frontmatter 和 allowed-tools。
 
-一个流程通常先在 `workflow/` 里跑通、改顺，再压缩成 skill。顺序别反——没跑通的流程写成 skill，只会让它更稳定地犯错。
+一个流程通常先在这里跑通、改顺，再压缩成 skill。顺序别反——没跑通的流程写成 skill，只会让它更稳定地犯错。

@@ -1,7 +1,7 @@
 # 设计交付命名
 
 > 适用范围：设计交付给客户端的切图包，以及包内文件。规则与引擎无关，示例取自 Cocos 项目。
-> 客户端侧的命名规则见 `../development/client/asset-spec.md`，两份配合使用。项目基准见 `baseline/`。
+> 客户端侧的命名规则见 `../profiles/cocos-client/asset-spec.md`，两份配合使用。项目基准见 `profiles/cocos-client/baseline.md`。
 > 本文是**规范**而非流程——不需要触发，随时查。
 
 ## 为什么单独一份
@@ -70,7 +70,7 @@ B-bagBg.png              images/B-background/B-bagBg.png
 
 一个包交出去之前对一遍，缺一项客户端就要返工：
 
-- [ ] 分辨率与项目基准一致（基准值见 `baseline/`）
+- [ ] 分辨率与项目基准一致（基准值见 `profiles/cocos-client/baseline.md`）
 - [ ] 散图 1x 与 2x 两套，2x 是 1x 的整数倍
 - [ ] 每张图有透明通道，透明边**没有被裁掉**
 - [ ] 九宫格边距在 `切图说明.md` 里逐图标明

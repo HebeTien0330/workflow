@@ -1,7 +1,7 @@
 # 基线 · {{项目名}}
 
 > 采集日期：{{YYYY-MM-DD}}　采集方式：{{跑脚本 / 人工核对}}
-> 这份文件只放**事实**。规则在 `development/client/*.md`，两者不混写。
+> 这份文件只放**事实**。规则在同目录三篇 `*-spec.md`，两者不混写。
 
 ## 一、工程身份
 
@@ -11,7 +11,7 @@
 | 类型 | {{2D UI / 2D 横版 / 3D}} | — |
 | 设计分辨率 | {{宽}} × {{高}} | `settings/v2/packages/project.json` → `general.designResolution` |
 | 适配方式 | {{等比缩放 / fit width / fit height}} | 场景 `Canvas` 节点 |
-| 工程根 | `{{路径}}` | `baseline/local.json` |
+| 工程根 | `{{路径}}` | `local.json` |
 | 脚本语言 | {{TypeScript}} | — |
 
 ## 二、目录约定
@@ -84,14 +84,14 @@ assets/
 
 | 类别 | 位置 | 数量 |
 |---|---|---|
-| 代码 | `development/client/code-spec.md` 第十五节 | {{}} |
-| 资源 | `development/client/asset-spec.md` 第十三节 | {{}} |
-| 预制体 | `development/client/prefab-spec.md` 第十六节 | {{}} |
+| 代码 | `code-spec.md` 第十五节 | {{}} |
+| 资源 | `asset-spec.md` 第十三节 | {{}} |
+| 预制体 | `prefab-spec.md` 第十六节 | {{}} |
 
 ## 七、采集命令
 
 ```bash
-# 全部自检（需先配好 baseline/local.json）
+# 全部自检（需先配好 local.json）
 python3 scripts/check-assets.py
 python3 scripts/check-prefab.py
 python3 scripts/check-prefab-binding.py

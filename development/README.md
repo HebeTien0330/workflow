@@ -7,15 +7,25 @@ development/
 ├── protocol-change.md      跨两端：协议改动
 ├── feature-branch.md       跨两端：分支与合并
 ├── self-test.md            跨两端：提测自测
-├── client/                 前端 · 客户端
-└── server/                 后端 · 服务端
+├── client/                 前端 · 客户端：流程
+└── server/                 后端 · 服务端：流程
 ```
+
+## 流程和技术标准的区别
+
+这一层放**流程**：先做什么、后做什么、产出什么。它回答「怎么走」。
+
+**判定标准**（这个技术栈里什么算对、命名怎么定、结构怎么摆）在 `profiles/`。它回答「什么算对」。
+
+举个具体的：`client/ui-implementation.md` 讲「接切图 → 核对参数表 → 替换控件 → 自检」这条路径；而控件怎么命名、Prefab 层级怎么摆，在 `profiles/cocos-client/` 的三篇规范里。
+
+分开的理由：流程换技术栈也成立，标准不成立。混在一起，换个引擎就得把流程一起重写。
 
 ## 归类规则
 
 一个流程该放根目录还是子目录，看它**改动面**：
 
-- 只动客户端（UI 实现、图集、热更、出包）→ `client/`
+- 只动客户端（UI 实现、资源加载、热更、出包）→ `client/`
 - 只动服务端（业务模块、数据表、部署、压测）→ `server/`
 - 必须双端一起动（协议、分支规范、联调自测）→ 留在根目录
 
@@ -35,13 +45,23 @@ development/
 - **改动前先看影响面**。老版本客户端还在线上跑，任何字段变更都要判断兼容。
 - **自测通过才提测**。提测不是「请帮我测」，是「我确认没问题，请复核」。
 
+## 和 core 的关系
+
+`core/` 的五步（接活 → 摸底 → 验证 → 交付）是每一端都要走的。这一层是**开发这个职能**特有的流程，排在 core 之后：
+
+```
+core/task-intake → core/before-change → [这一层：协议/分支/客户端/服务端流程] → core/verify → core/deliver
+```
+
 ## 新增流程
 
 ```bash
 # 在仓库根执行
-cp _skeleton.md development/client/新流程名.md    # 前端
-cp _skeleton.md development/server/新流程名.md    # 后端
+cp _skeleton.md development/client/新流程名.md    # 前端流程
+cp _skeleton.md development/server/新流程名.md    # 后端流程
 cp _skeleton.md development/新流程名.md           # 跨两端
 ```
 
 写完回 `INDEX.md` 对应分类登记一行。
+
+**如果写的是「什么算对」而不是「怎么走」，它不属于这里**，去 `profiles/<栈>/` 建一份标准。

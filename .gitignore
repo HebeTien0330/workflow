@@ -7,7 +7,7 @@
 *~
 
 # 本机工程路径，机器之间不通用；只提交 local.example.json
-baseline/local.json
+profiles/*/local.json
 
 # Python
 __pycache__/
