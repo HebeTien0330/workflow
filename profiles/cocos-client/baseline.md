@@ -100,11 +100,11 @@ Box.add(instance)    → 在入口脚本里注册一次
 | 组件类（`@ccclass`） | 30 | `grep -rl "@ccclass" assets/script \| wc -l` |
 | `@property` 声明 | 127 处，其中 29 个脚本的 105 个字段被绑定脚本校验 | `check-prefab-binding.py` |
 | 预制体 | 23 | `find …/prefabs -name "*.prefab" \| wc -l` |
-| 预制体节点 | 286，最大层级 5 | `check-prefab.py` |
+| 预制体节点 | 290，最大层级 5 | `check-prefab.py` |
 | `cc.Button` | 0（点击全走代码 `node.on`） | `check-prefab.py` |
-| 图片 | 169 | `find …/images -name "*.png" \| wc -l` |
-| 映射表条目 | 160 | `check-assets.py` |
-| `tween` 调用 | 8 处，其中 3 处不存引用（停不掉） | `grep -rn "tween(" assets/script` |
+| 图片 | 170 | `find …/images -name "*.png" \| wc -l` |
+| 映射表条目 | 193（170 图 + 23 Prefab，全量登记） | `check-assets.py` |
+| `tween` 调用 | 8 处，全部存 `Tween<` 引用可停 | `grep -rn "tween(" assets/script` |
 | `try/catch` | 15 处，全部在 `core/` 的 IO 边界 + `NetworkUI` | `grep -rn "try {" assets/script` |
 | `schedule` / `setTimeout` | 12 / 13，**全部在 `core/`**，业务层 0 | `grep -rn "schedule(\|setTimeout" assets/script` |
 | 引擎组件（Prefab 内） | `BlockInputEvents` 10、`Mask` 4、`ProgressBar` 4、`EditBox` 3、`ScrollView` 2 | 解析 `.prefab` 的 `__type__` |
@@ -115,9 +115,9 @@ Box.add(instance)    → 在入口脚本里注册一次
 
 | 类别 | 位置 | 当前状态 |
 |---|---|---|
-| 代码 | `code-spec.md` 第十八节 | 已清理 `WidgetProgressBar2.ts`；`@property` 类型收紧 8 处；另有 tween 未停 3 处、`removeAllChildren` 2 处登记未改 |
-| 资源 | `asset-spec.md` 第十三节 | 3 条硬错误（2 条 map 悬空、1 条配表引用缺图）、零散未登记 8 张、10 张可删候选 |
-| 预制体 | `prefab-spec.md` 第十七节 | 0 条硬错误、21 条告警、14 条提示；ScrollView 结构 2 处、Mask 位置 4 种 |
+| 代码 | `code-spec.md` 第十八节 | 已清理 `WidgetProgressBar2.ts`；`@property` 类型收紧 8 处；tween 未停 4 处、`removeAllChildren` 2 处、裸字符串事件 1 处均已修 |
+| 资源 | `asset-spec.md` 第十三节 | 0 条硬错误、0 条告警；22 张可删候选；品质 7 超范围（代码已兜底，待策划定档） |
+| 预制体 | `prefab-spec.md` 第十七节 | 0 条硬错误、11 条告警（全是放大拼尺寸 + 1 处动态赋图）、10 条提示 |
 | 命名 | 同上两篇 | `A-fouce.png` / `A-modeFouce.png` 拼写待改（P3） |
 
 三篇规范的「存量」章节写的是这份快照下的判断。**新项目的基线里，这三节应该全是空的**——不是规范要求你有缺陷，而是这个工程当时确实有。

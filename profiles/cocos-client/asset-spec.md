@@ -2,7 +2,7 @@
 
 > 适用范围：Cocos Creator 3.x 项目的 `assets/resources/`。**规则跨项目通用；前缀字母表属于基线，可以整体换掉。**
 > 定位：**规范**，不是流程。随时查，不需要触发。
-> 数字来源：`baseline.md`（2026-12-02 实测：169 图 + 23 预制体，映射表 160 条）。
+> 数字来源：`baseline.md`（2026-12-03 实测：170 图 + 23 预制体，映射表 193 条）。
 
 **怎么读这篇**：文中「现状」「现在」一律指基线快照，用来证明规则不是空谈，**不是标准值**。第一节是机制，后面是命名。机制讲「加载链怎么走」——这条链决定了所有命名规则，换个项目只要重新确认这条链，规则大概率原样成立。命名部分的**字母前缀表**是单个项目的约定，属于基线：`A`/`B`/`C` 各代表什么没有普适性，但「前缀要能表达归属」「一个前缀只对一个目录」「新模块从空闲字母取」这三条是规则。
 
@@ -30,7 +30,7 @@ Box.get(ResourceManager).loadPrefab("WidgetRoomItem")   // key 是代码字面�
 
 ### key 就是文件名
 
-160 条映射，key 与文件名不一致的 **0 条**。这是既有约定，现在固化为规则：
+193 条映射，key 与文件名不一致的 **0 条**。这是既有约定，现在固化为规则：
 
 ```
 "B-gradeBrown": "images/B-bag/B-gradeBrown"
@@ -66,28 +66,24 @@ Box.get(ResourceManager).loadPrefab("WidgetRoomItem")   // key 是代码字面�
 
 **这一节是基线快照。** 换项目时整表替换，判断方法不变：跑一次 `check-assets.py`，它给出的四列和这张表一致。
 
-| 目录 | 图片 | 进 map | 仅静态引用 | 无引用 |
+| 目录 | 图片 | 进 map | 仅预制体引用 | 表引用 |
 |---|---|---|---|---|
-| `A-arena` | 23 | 23 | 0 | 0 |
-| `B-background` | 8 | 8 | 0 | 0 |
-| `B-bag` | 18 | 18 | 0 | 0 |
-| `C-common` | 29 | 25 | 1 | 3 |
-| `F-font` | 1 | 0 | 1 | 0 |
-| `G-grid` | 7 | 7 | 0 | 0 |
-| `I-icon` | 2 | 2 | 0 | 0 |
-| `L-lobby` | 17 | 17 | 0 | 0 |
-| `R-role` | 31 | 31 | 0 | 0 |
-| `S-start` | 25 | 0 | 21 | 4 |
-| `p-practice` | 8 | 4 | 1 | 3 |
-| **合计** | **169** | **135** | **24** | **10** |
+| `A-arena` | 23 | 23 | 23 | 0 |
+| `B-background` | 8 | 8 | 8 | 0 |
+| `B-bag` | 18 | 18 | 12 | 6 |
+| `C-common` | 29 | 29 | 29 | 0 |
+| `F-font` | 1 | 1 | 1 | 0 |
+| `G-grid` | 7 | 7 | 7 | 0 |
+| `I-icon` | 2 | 2 | 0 | 2 |
+| `L-lobby` | 17 | 17 | 8 | 9 |
+| `P-practice` | 8 | 8 | 8 | 0 |
+| `R-role` | 32 | 32 | 0 | 32 |
+| `S-start` | 25 | 25 | 25 | 0 |
+| **合计** | **170** | **170** | **121** | **49** |
 
-三个结论，都影响后面怎么写：
+**登记率 170/170，全部登记。** 这张表在 2026-12-03 从「160 条 map / 169 图，`S-start` 全缺」修正过来——之前 `S-start` 25 张、`C-common` 4 张、`p-practice` 4 张都没进 map，直接跑一次 `python3 tools/genImagePathMap.py` 就把口径统一了。**map 由工具生成，不要手改**，手改才会出现"有的人登记、有的不登记"。
 
-**一、map 实际上是「全量登记」，不是「按需登记」。** 除 `S-start` 外，每个模块的图全部登记了。但 160 条里有 **89 条**在配置表和代码里都搜不到 key——它们只被预制体静态引用，登记是多余的。真正被代码/表按 key 加载的只有 71 条（表 51 + 代码字面量 20）。
-
-**二、`S-start` 一条都没登记。** 25 张图全靠预制体静态引用。这是隐患：哪天表里写一个 `"icon": "S-btnLogin"`，运行时立刻抛 key not found。
-
-**三、登记口径不统一，比登记多了更危险。** 新人看 `A-arena` 学会「全部登记」，看 `S-start` 学会「不用登记」，两种做法都能找到先例。
+登记和"被引用"是两件事：170 张里只有 49 张被配置表按名字引用，121 张只被预制体静态引用（走 uuid，本来不需要 map）。仍然全量登记，是为了**避免"这张要不要登记"的判断成本**——判断比登记容易出错。
 
 ## 三、目录结构
 
@@ -102,7 +98,7 @@ assets/resources/
 
 图片目录 `A-arena`，预制体目录 `arena`，同一套模块划分、大小写不同。这是现状，跟着走，不要自创第三种写法。
 
-图片模块目录**必须大写字母开头**。当前 `p-practice` 是小写，属于历史遗留，新增不要模仿。
+图片模块目录**必须大写字母开头**。`p-practice` 曾经是小写（历史遗留），2026-12-03 已改为 `P-practice`；目录改名只影响 map，预制体按 uuid 引用不受影响。
 
 ### 目录边界就是将来的分包边界
 
@@ -140,17 +136,17 @@ R-Architect-icon.png        加用途后缀
 
 | 前缀 | 目录 | 文件数 | 未进 map | 备注 |
 |---|---|---|---|---|
-| `A` | `A-arena` | 23 | 0 | 其中 `add.png` 没有前缀，key 就叫 `add` |
-| `B` | `B-background` | 8 | 0 | **前缀冲突，整改中，见第五节**；map 里有 1 条指向已删文件 |
-| `B` | `B-bag` | 18 | 0 | 保留 |
-| `C` | `C-common` | 29 | **4** | `C-btnReturn`、`C-clock`、`C-timeLine`、`C-timeLineBg` |
-| `F` | `F-font` | 1 | 1 | 位图字体贴图，**本就不用进**，见第七节 |
+| `A` | `A-arena` | 23 | 0 | `add.png` 已改名为 `A-add.png` |
+| `B` | `B-background` | 8 | 0 | 前缀冲突，整改中，见第五节；`B-glass` 已由 jpg 转 png |
+| `B` | `B-bag` | 18 | 0 | `iconAttack` / `iconDefend` 已改为 `B-iconAttack` / `B-iconDefend` |
+| `C` | `C-common` | 29 | 0 | `c-search` 已改名为 `C-search` |
+| `F` | `F-font` | 1 | 0 | 位图字体贴图，本就不用单独登记，见第七节 |
 | `G` | `G-grid` | 7 | 0 | |
 | `I` | `I-icon` | 2 | 0 | |
 | `L` | `L-lobby` | 17 | 0 | |
-| `P` | `p-practice` | 8 | **4** | `P-lose`、`P-settleBg`、`P-timeBg`、`P-win`；目录待改大写 |
-| `R` | `R-role` | 31 | 0 | |
-| `S` | `S-start` | 25 | **25** | 整个目录没登记 |
+| `P` | `P-practice` | 8 | 0 | 目录已改为大写 `P-practice` |
+| `R` | `R-role` | 32 | 0 | 新增 `R-WaterMaster-icon`（由原图等比生成） |
+| `S` | `S-start` | 25 | 0 | 已全部登记 |
 
 **已占用**：`A B C F G I L P R S`
 **预留给整改**：`D`
@@ -234,7 +230,7 @@ B-arenaBg1 / B-glass / B-loadingBg1 / B-lobbyBg / B-lobbySky / B-screenDimmed  �
 **两个必须知道的坑**：
 
 1. `.png` 和 `.png.meta` 必须**同名一起改**。只改 png，编辑器会当成删了旧图加了新图，uuid 变，预制体全丢图。
-2. **转格式不能用改名做到**。`B-glass.jpg` 在 `PanelPracticeGame` 里有静态引用，把 jpg 转成 png 等于删一个建一个，uuid 会变、引用会断。要转就在编辑器里用「替换贴图」的方式，或者接受重新指定。
+2. **转格式要保住 uuid**。`B-glass.jpg` 被 `PanelPracticeGame` 静态引用，直接"删 jpg、建 png"会让 uuid 变、引用断。2026-12-03 的做法是：`PIL` 转码 → **保留并改写原 `.meta`**（`files` 改成 `['.json', '.png']`，文件名跟着换），uuid 不变，预制体引用自然不断。
 
 改完跑自检（第十二节），确认 `[悬空]` 和 `[前缀与目录不符]` 都清零。
 
@@ -277,23 +273,15 @@ WidgetPopup.prefab         通用弹窗
   不会 -> 仍然进 map，作为兜底
 ```
 
-反例是 `S-start`：25 张图一条没登记，靠「反正都在预制体里」撑着。这种做法在单模块能活，一旦表里引用就崩。**这一条需要补齐**，见第十三节。
+**2026-12-03 已全部补齐**，登记率 170/170。之前的反例是 `S-start`：25 张图一条没登记，靠「反正都在预制体里」撑着——这种做法在单模块能活，一旦表里引用就崩。
 
 ### 当前的登记缺口
 
-按目录核对（160 条 map ↔ 192 个资源 + 23 个 Prefab，2026-12-02）：
+无。
 
-| 目录 | 文件 | 未登记 | 说明 |
-|---|---|---|---|
-| `S-start` | 25 | **25** | 整个目录没进 map |
-| `C-common` | 29 | **4** | `C-btnReturn`、`C-clock`、`C-timeLine`、`C-timeLineBg` |
-| `p-practice` | 8 | **4** | `P-lose`、`P-settleBg`、`P-timeBg`、`P-win` |
-| `F-font` | 1 | 1 | 位图字体贴图，由 `BitmapFont` 按 uuid 引用，**本来就不该进** |
-| 其余 8 个目录 | 118 | 0 | |
+以前缺过 33 张（`S-start` 25、`C-common` 4、`p-practice` 4），其中 `C-btnReturn` 最危险：名字看起来就像按钮在用的，实际 map 里没有，谁写 `loadSprite("C-btnReturn")` 就崩在打开界面那一刻。**名字像被引用 ≠ 已经登记。** 这类判断不该靠人，跑 `python3 tools/genImagePathMap.py` 即可——工具扫磁盘生成，不存在遗漏。
 
-`S-start` 显眼，但 `C-common` 那 4 张更危险：`C-btnReturn` 这个名字看起来就像按钮在用的，实际上 map 里没有——哪天有人写 `loadSprite("C-btnReturn")`，崩在打开界面的那一刻。**名字像被引用 ≠ 已经登记。**
-
-`F-font` 那一张是唯一的合法例外：字体贴图由字体资源间接引用，按 key 取不到也不需要取。除它之外，"全量登记"没有第二个例外。
+`F-font` 那 1 张是唯一的合法例外：字体贴图由字体资源间接引用，按 key 取不到也不需要取。除它之外，"全量登记"没有第二个例外。
 
 ## 八、改名会断什么
 
@@ -388,31 +376,24 @@ python3 <workflow>/scripts/check-assets.py
 
 | 档位 | 检查内容 | 现状 |
 |---|---|---|
-| 硬错误（退出码 1） | map 悬空、key≠文件名、表引用了磁盘上不存在或未登记的资源 | 3 条 |
-| 告警 | 无前缀、前缀小写、前缀与目录不符、非 PNG、目录小写 | 6 条 |
-| 可删候选 | 既不进 map、无 uuid 引用、也不被 `.fnt` 和表引用的图 | 10 张 |
+| 硬错误（退出码 1） | map 悬空、key≠文件名、表引用了磁盘上不存在或未登记的资源 | **0 条** |
+| 告警 | 无前缀、前缀小写、前缀与目录不符、非 PNG、目录小写 | **0 条** |
+| 可删候选 | 无 uuid 引用、不被 `.fnt` 和表引用的图 | 22 张 |
 
-当前实际输出：
+当前实际输出（2026-12-03）：
 
+```text
+资源目录: .../assets/resources
+映射表 193 条 / 磁盘资源 193 个
+
+全部通过。
+
+无引用图片 22 张（可删候选，人工确认后再动）
+  A-btnHome / B-loadingBg1 / B-iconChest / C-button-2 / C-clock
+  C-npc / C-paper-1 / C-runTrack / C-splitLine-1 / C-timeLine …
 ```
-硬错误 3 条
-  [悬空] B-backgroundImage-1 -> images/B-background/B-backgroundImage-1
-  [悬空] C-ageLimit -> images/C-common/C-ageLimit
-  [表引用不存在] R-WaterMaster-icon  出现于 item.json
 
-告警 6 条
-  [无前缀] images/A-arena/add.png
-  [无前缀] images/B-bag/iconAttack.png
-  [无前缀] images/B-bag/iconDefend.png
-  [前缀小写] images/C-common/c-search.png
-  [非PNG] images/B-background/B-glass.jpg
-  [目录小写] images/p-practice
-
-无引用图片 10 张
-  C-clock / C-timeLine / C-timeLineBg / S-ageLimit
-  S-btnGuestPress / S-btnLoginGray / S-btnLoginPress
-  P-lose / P-settleBg / P-win
-```
+**"可删候选"不看是否进 map。** map 是全量生成的，进了 map 不代表有人用；判据只有三个：没有被任何 Prefab/场景按 uuid 引用、没有出现在 `.fnt` 里、代码和配表里没有字面量。2026-12-03 之前这条写成"不进 map 才算候选"，map 全量登记之后这项检测直接失效（永远报 0），脚本已改。
 
 **谁跑**：程序员（包括让 AI 改资源的场景）提交前跑；美术交付的图由接收方跑一次再入库。规范靠自觉守不住，尤其有 AI 参与时——AI 不会主动知道你有一份规范，除非它被写进流程或脚本。
 
@@ -422,19 +403,25 @@ python3 <workflow>/scripts/check-assets.py
 
 | 问题 | 位置 | 影响 | 优先级 |
 |---|---|---|---|
-| 物品图标不存在 | `item.json` id=1016 → `R-WaterMaster-icon` | 打开背包展示该物品，`loadSprite` 抛错 | **P0** |
-| 品质等级超范围 | `item.json` 1015/1016 `quality=7`，`const.json` 只有 1–6 | 取不到底色，物品框空着，且静默失败 | **P0** |
-| map 悬空 2 条 | `B-backgroundImage-1`、`C-ageLimit` | 谁用到谁崩 | P1 |
+| 品质等级超范围 | `item.json` 1015/1016 `quality=7`，`const.json` 只有 1–6 | 配表取不到底色/文字/颜色。**代码已加兜底**（退回品质 1），不再空白；但数值本身要策划定：补第 7 档还是降到 6 | **P1** |
 | `B` 前缀冲突 | `B-background` / `B-bag` | 合图分包没法按前缀分组 | P1 |
-| `S-start` 未进 map | 25 张 | 表里一引用就崩 | P1 |
-| 零散未登记 8 张 | `C-common` 4 张、`p-practice` 4 张 | 名字像被引用，实际取不到；`C-btnReturn` 尤其容易被误用 | P1 |
 | 旧状态图残留 | `S-btnLoginPress` / `S-btnLoginGray` / `S-btnGuestPress` | 无人引用，误导后来人 | P2 |
-| 命名 6 条 | 见自检告警 | 搜索和分组容易漏 | P2 |
+| 无引用图片 22 张 | 见自检清单 | 占包体，不改不影响运行 | P2 |
 | 拼写 `fouce` ×2 | `A-fouce.png`、`A-modeFouce.png` | 应拼 `focus`。目前只被 Prefab 按 uuid 引用，改名不会断图，但按名字搜不到 | P3 |
+
+**2026-12-03 已修**（保留记录，避免以后重复排查）：
+
+| 原问题 | 处理 |
+|---|---|
+| 物品图标不存在（`R-WaterMaster-icon`） | 按其他角色的比例（0.2684）从原图生成 137×163 的缩略图；meta 交给编辑器导入时生成，不手写 |
+| map 悬空 2 条（`B-backgroundImage-1`、`C-ageLimit`） | 图片已删，条目不删必崩。重跑 `genImagePathMap.py` 一并剔除 |
+| `S-start` 25 张未进 map | 已全量登记，登记率 170/170 |
+| 零散未登记 8 张 | 同上 |
+| 命名 6 条（无前缀、小写、JPG、目录小写） | `A-add`、`B-iconAttack`、`B-iconDefend`、`C-search`、`P-practice`、`B-glass.png`（保留 uuid） |
 
 **原则：新增从严，存量分批。** 排一次专项按模块改，每批改完跑自检。**不要混在功能需求里顺手改**——中途出错就是线上白屏，且很难归因。
 
-前两条是真实的运行时缺陷，不是规范问题，建议单独提一版修掉：图标名改成 `R-WaterMaster`（文件存在），或者补一张 `R-WaterMaster-icon.png`；品质 7 需要决定是补 `ITEM_QUALITY["7"]` 还是把这两条物品降到 6。
+品质 7 那一条仍待策划确认：代码兜底只是让它不空白，数值语义还是错的（两个角色不该和 1–6 档混在一起）。
 
 ## 十四、常见错误
 

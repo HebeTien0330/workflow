@@ -2,7 +2,7 @@
 
 > 适用范围：Cocos Creator 3.x 项目的 `assets/resources/prefabs/`。**规则跨项目通用。**
 > 定位：**规范**，不是教程。图怎么命名看 `asset-spec.md`，脚本怎么写看 `code-spec.md`，这里只讲「节点怎么摆」。
-> 数字来源：`baseline.md`（2026-12-02 实测：23 个 Prefab、286 个节点、最大层级 5 层、`cc.Button` 为 0）。
+> 数字来源：`baseline.md`（2026-12-03 实测：23 个 Prefab、290 个节点、最大层级 5 层、`cc.Button` 为 0）。
 
 **怎么读这篇**：内容分两类。
 
@@ -117,22 +117,21 @@ Widget 是"挂在别人身上的一块"，尺寸跟着内容走：列表项 `850
 
 ### 缺 UITransform 的根节点会连累子节点
 
-现状 6 个缺失：`PanelRoom`、`PanelStartFight`、`PanelLobby`、`WidgetNetworkError`、`WidgetWaiting`、`WidgetPlayerInfo`。
+单个空节点不影响显示，**但它下面的 `cc.Widget` 会算错**：`Widget` 是拿父节点的 `UITransform.contentSize` 当基准的，父节点没有这个组件，基准就是 0，对齐结果全错。
 
-单个空节点不影响显示，**但它下面的 `cc.Widget` 会算错**：`Widget` 是拿父节点的 `UITransform.contentSize` 当基准的，父节点没有这个组件，基准就是 0，对齐结果全错。现在这 6 个恰好都没在子节点上用 Widget，属于侥幸。
+基线曾缺 6 个（`PanelRoom`、`PanelStartFight`、`PanelLobby`、`WidgetNetworkError`、`WidgetWaiting`、`WidgetPlayerInfo`），当时恰好都没在子节点上用 Widget，属于侥幸。**2026-12-03 已全部补齐**：Panel 一律 `1344×750`，Widget 按子节点包围盒算（`WidgetPlayerInfo` 389×167，`WidgetWaiting` / `WidgetNetworkError` 铺满全屏所以取 `1344×750`）。
 
 规则：**根节点永远补一个 `UITransform`**，`Node` 类型的容器也一样。成本是一次点击，收益是以后往上加 Widget 不会踩坑。
 
-### `BlockInputEvents`：7 个 Panel 只有 3 个挂
+### `BlockInputEvents`：7 个 Panel 现在全挂
 
 它的作用是**把点击拦在这一层，不再往下传**。
 
 | 状态 | Prefab |
 |---|---|
-| 有 | `PanelArena`、`PanelBag`、`PanelPracticeGame` |
-| 没有 | `PanelRoom`、`PanelStartFight`、`PanelLobby`、`PanelStart` |
+| 有 | 全部 7 个 Panel：`PanelArena`、`PanelBag`、`PanelPracticeGame`、`PanelStart`、`PanelRoom`、`PanelStartFight`、`PanelLobby` |
 
-没有的后果：面板上的空白区域点击会落到下层面板上。现在下层面板通常是 `PanelLobby`，它的空白区域没有绑定点击，所以没暴露出问题——**一旦某个下层界面在根节点上挂了大范围点击，就会"点上面板却触发了下面板"**。
+之前 `PanelRoom`、`PanelStartFight`、`PanelLobby`、`PanelStart` 四个没挂，后果是面板空白区域的点击会落到下层面板。因为下层面板（通常是 `PanelLobby`）的空白区没绑点击，一直没暴露——**一旦某个下层界面在根节点挂了范围点击，就会"点上面板却触发下面板"**。2026-12-03 补齐。
 
 规则：**全屏 `Panel*` 根节点一律挂 `BlockInputEvents`**；`Widget*` 只在它是弹层（有半透明遮罩、需要挡住背后操作）时挂。
 
@@ -189,7 +188,7 @@ PanelBag                UITransform(1344×750) + PanelBag + 动画组件 + Block
 
 `PLACEHOLDER_LABEL`、`TEXT_LABEL` 是 `cc.EditBox` 自动生成的子节点，全大写不是命名错误，**是引擎按名字找的**。改名会让输入框的占位文字或输入内容整个消失。现状 3 个 EditBox、6 个这样的节点，都别动。
 
-### 一处已修正，一处待改
+### 两处已修正
 
 **`fouce` → `focus`（2026-12-02 已改完）。** 6 个节点名 + 1 个 `fouces`，连带这些一起动了，因为节点名和字段名是同一个词：
 
@@ -202,11 +201,32 @@ PanelBag                UITransform(1344×750) + PanelBag + 动画组件 + Block
 | `PanelBag.ts`、`WidgetCreateRoom.ts` | `getChildByName("fouce")` → `"focus"`，共 7 处 |
 | `WidgetBagItem`、`PanelBag` | 方法名 `onFouce`→`onFocus`、`refreshTabFouce`→`refreshTabFocus`，8 处调用同步 |
 
-**`PanelStart` 下的 `WidgetLoginBox`、`WidgetProgressBar` 仍是待改。** 节点名用了类名，看起来像嵌套预制体，其实是内联挂组件。`code-spec.md` 第四节已经把字段名改成 `loginBox`/`progressBar` 了，节点名还没跟上——改这两个名字要连带改代码，留到重构 `PanelStart` 时一起。
+**`PanelStart` 按本文重构（2026-12-03）。** 原先两个节点名直接用了类名（`WidgetLoginBox`、`WidgetProgressBar`），看起来像嵌套预制体，实际是内联挂组件；登录框里 12 个控件又全部平铺在背景图 `bg` 下面。现在是：
+
+```text
+PanelStart                  + BlockInputEvents
+├── bg                      Sprite + Widget(45)
+├── loginBox                WidgetLoginBox 组件
+│   ├── bg                  Sprite，只做背景
+│   ├── decor               imgAvatar(+imgNpc)、imgStar1/2、lbTitle、imgSplitLine、imgMode
+│   ├── form                inputAccount、inputPassword
+│   ├── actions             btnLogin、btnGuest、lbLinks
+│   └── status              imgDot、lbStatus
+├── topRight                Layout + Widget(33)，btnSetting、btnMail
+├── cadpa                   Widget(36)，imgArt
+├── lbVersion               Label + Widget(12)
+└── progressBar             默认隐藏，bar(ProgressBar) + bg + content
+```
+
+**改名不需要动代码**：`@property` 存的是对象引用（`__id__`），不是节点名，所以这里可以只改 Prefab。只有当代码里有 `getChildByName("旧名")` 时才要同步改。
+
+改动全部视觉等价——45 个节点的世界坐标、世界尺寸、`active` 逐一对过，零差异：`bg` 从 `(0,0)` 提升为纯背景，子控件挂到新建的空分组下，本地坐标不动；4 个按钮/输入框底图原来是 `scale 0.5` 拼尺寸，改成尺寸减半、`scale 1`，同时 `SLICED` 改 `SIMPLE`（这几张图带外发光，不能九宫格，见第五节）；进度条 `bg`/`content` 补上 border；`lbStatus`、`lbLinks` 改 `SHRINK`。
+
+这次也验证了一件事：**先补空分组再挪节点，是既有 Prefab 做层级整理的低风险做法**。分组节点的本地变换是单位变换，子节点的世界坐标完全不变，可用脚本量化比对（见第十四节）。
 
 ## 五、Sprite：三种图三种配法
 
-136 个 `cc.Sprite`，`sizeMode` 分布：`TRIMMED` 101、`CUSTOM` 35；`type` 分布：`SIMPLE` 128、`SLICED` 8。
+132 个 `cc.Sprite`，`sizeMode` 分布：`TRIMMED` 97、`CUSTOM` 35；`type` 分布：`SIMPLE` 128、`SLICED` 4。
 
 | 图的类型 | `type` | `sizeMode` | 说明 |
 |---|---|---|---|
@@ -214,22 +234,35 @@ PanelBag                UITransform(1344×750) + PanelBag + 动画组件 + Block
 | 要改尺寸的整图 | `SIMPLE` | `CUSTOM` | 手动设 `UITransform` 尺寸，图会被拉伸 |
 | 可拉伸的框（按钮底、面板、分割线） | `SLICED` | `CUSTOM` + 设 border | 九宫格，四角不拉伸 |
 
-**九宫格必须 `CUSTOM`。** 现状 8/8 都是 `CUSTOM`，这条守住了。`TRIMMED` 下九宫格等于没做——引擎会按图片原始尺寸重设节点尺寸，边框照样按整图缩放。
+**九宫格必须 `CUSTOM`。** 现状 4/4 都是 `CUSTOM`，这条守住了。`TRIMMED` 下九宫格等于没做——引擎会按图片原始尺寸重设节点尺寸，边框照样按整图缩放。
 
-相反，**`CUSTOM` 的 `SIMPLE` 图就是硬拉伸**。35 个 `CUSTOM` 里 8 个是九宫格，剩下 27 个是 `SIMPLE`——合理的用法是"图本身比目标尺寸大、等比缩到目标尺寸"，但**一旦两个方向缩放比例不同，图就变形**，只有九宫格能救。
+**但 `SLICED` 只有 2 个真的设了 border。** 判断标准是这张图要不要**非等比拉伸**：要，就必须设 border，否则四角会被拉扁；只在等比缩小时用，`SLICED` 和 `SIMPLE` 渲染结果一样，属于语义错误而非视觉错误。
+
+| 处 | 用途 | border |
+|---|---|---|
+| `PanelStart.bg` | 进度条底，86×22 抻到 1000×65 | 6 |
+| `PanelStart.content` | 进度条填充，119×18 按进度变宽 | 4 |
+| `PanelArena.editBox` | 输入框底 | **无**（存量，见第十七节） |
+| `WidgetCreateRoom.bar` | 进度条填充 | **无**（存量，见第十七节） |
+
+相反，**`CUSTOM` 的 `SIMPLE` 图就是硬拉伸**。35 个 `CUSTOM` 里 4 个是九宫格，剩下 31 个是 `SIMPLE`——合理的用法是"图本身比目标尺寸大、等比缩到目标尺寸"，但**一旦两个方向缩放比例不同，图就变形**，只有九宫格能救。
+
+`PanelStart` 的 4 个按钮/输入框底图是反面例子：图 864×224 显示 432×112，靠 `scale 0.5` 实现，`type` 却标着 `SLICED` 且没有 border。图带外发光，做成九宫格会把高光拉成条，所以正确做法是 `SIMPLE` + 尺寸减半 + `scale 1`——渲染完全一致，但"我要等比缩放"这个意图在数据里写清楚了。
 
 ### 不要用缩放代替尺寸
 
-27 个 Sprite 节点的 `scale ≠ 1`，分两类：
+20 个 Sprite 节点的 `scale ≠ 1`，分两类：
 
 | 方向 | 数量 | 判断 | 例子 |
 |---|---|---|---|
 | 放大（> 1） | 10 | **禁止**，必然发虚 | `WidgetPractice.imgStar1~5` 放大 2×、`PanelPracticeGame.bg` 1.4×、`imgBg` 1.5×、`PanelLobby.imgSky` 1.3×、`PanelStartFight.role` 2× |
-| 缩小（< 1） | 17 | 图是 2x 交付，可接受 | `btnClose` 0.3×（3 个界面复用同一张图）、`roleImg` 0.25×、`avatar` 0.4× |
+| 缩小（< 1） | 10 | 图是 2x 交付，可接受 | `btnClose` 0.3×（3 个界面复用同一张图）、`roleImg` 0.25×、`avatar` 0.4× |
 
 放大的这 10 处是真实的清晰度损失，改法有两种：重新切一张目标尺寸的图，或者把这图做成九宫格用 `CUSTOM` 拉伸。`imgStar1~5` 五颗星都是 2×，说明源头是"一张小图复用五次"，切一张 2 倍尺寸的星就解决了。
 
-缩小的 17 处不用急着改，但要注意**同一个界面里别 1x 图和 2x 图混着用**——改图的时候得记两套比例，容易改错。`btnClose` 在 3 个界面都是 0.3×，说明美术给的是一张大图，程序在每个界面各缩一次——正确做法是切一张目标尺寸的按钮图，让界面里不再需要缩放。
+缩小的 10 处不用急着改，但要注意**同一个界面里别 1x 图和 2x 图混着用**——改图的时候得记两套比例，容易改错。`btnClose` 在 3 个界面都是 0.3×，说明美术给的是一张大图，程序在每个界面各缩一次——正确做法是切一张目标尺寸的按钮图，让界面里不再需要缩放。
+
+**缩放的替代写法是"改尺寸"**：`PanelStart` 原先 4 个按钮/输入框底图用 `scale 0.5` 把 840×188 显示成 420×94，2026-12-03 改成 `contentSize 420×94` + `scale 1`。渲染结果一模一样，但 `UITransform` 里的数字从此就是它在屏幕上的实际大小，别人改尺寸时不会算错一倍。
 
 ## 六、Label：66 个文本，没有一个是 SHRINK
 
@@ -254,7 +287,7 @@ PanelBag                UITransform(1344×750) + PanelBag + 动画组件 + Block
 
 ## 七、交互节点：工程里没有 `cc.Button`
 
-23 个 Prefab、286 个节点，**`cc.Button` 数量为 0**。所有点击都是代码在节点上监听：
+23 个 Prefab、289 个节点，**`cc.Button` 数量为 0**。所有点击都是代码在节点上监听：
 
 ```ts
 this.btnReturn.on(Node.EventType.TOUCH_END, this.onReturn, this);
@@ -295,8 +328,8 @@ this.btnReturn.on(Node.EventType.TOUCH_END, this.onReturn, this);
 | 节点 | `alignFlags` | 含义 |
 |---|---|---|
 | `PanelStart.bg` | 45 | 四边全拉伸（铺满） |
-| `PanelStart.TopRight` | 33 | 右上角吸附 |
-| `PanelStart.Cadpa` | 36 | 右下角吸附 |
+| `PanelStart.topRight` | 33 | 右上角吸附 |
+| `PanelStart.cadpa` | 36 | 右下角吸附 |
 | `PanelStart.lbVersion` | 12 | 左下角吸附 |
 | `WidgetRoomItem.lbRoomId` / `lbDesc` | 8 | 左边吸附 |
 | `PanelBag.lbItemName` | 8 | 左边吸附 |
@@ -325,7 +358,7 @@ this.btnReturn.on(Node.EventType.TOUCH_END, this.onReturn, this);
 1. **挂了 Layout 的容器，不要再手设子节点坐标**。Layout 每次刷新会覆盖。想调整相对位置，改 `spacing` 或加一个内层容器。
 2. **Layout 和 Widget 不要挂同一个节点**。两者都在算尺寸和位置，谁后执行谁生效，表现为"有时候对有时候不对"。
 
-现状有一处占位值没清：`WidgetFunctions.lstFunc` 的 `spacingX = 1200`。功能列表只有一个元素，Layout 还没真正起作用，这个 1200 是当时拖出来的——一旦加第二个图标，会直接排到屏幕外。
+`WidgetFunctions.lstFunc` 曾有一个占位值 `spacingX = 1200`（功能列表只有草稿元素时拖出来的），2026-12-03 改为 24。这类数字看不出对错，只有加第二个元素才会暴露——**Layout 的间距要在加元素之前就设成真实值**。
 
 ## 十、三个效果组件
 
@@ -368,16 +401,16 @@ Prefab 里除了 Sprite / Label / Widget / Layout，还有五类引擎组件。�
 
 4 处，`type` 全部 `GRAPHICS_RECT`、`inverted = false`、同节点都有 `Graphics`（矩形区域由 `Graphics` 画出来，不需要额外贴图）。
 
-但**挂载位置四种都不一样**：
+但挂载位置有三种（两处列表裁剪已统一）：
 
 | Prefab | 节点 | 节点上还有什么 |
 |---|---|---|
 | `PanelLobby` | `view`（ScrollView 的子节点） | `UITransform` |
-| `WidgetNewPlayer` | `roleListView` | `UITransform` + `ScrollView` |
+| `WidgetNewPlayer` | `view`（新建；原来的 Mask 挂在 `roleListView` 上，已挪到这一层） | `UITransform` |
 | `WidgetBagItem` | `count` | `UITransform` |
 | `PanelArena` | `PanelArena`（根节点） | `UITransform` + `BlockInputEvents` + 业务组件 |
 
-按用途分，只有前两种是"列表裁剪"，挂法应该统一：
+前两处是"列表裁剪"，挂法已经统一：
 
 - **要裁剪滚动的列表** → ScrollView 的 `view` 子节点（`PanelLobby` 那种），不要和 `ScrollView` 挂同一节点
 - **要裁剪单个元素**（`count` 那种数字溢出裁掉）→ 挂在元素节点上，合理
@@ -385,9 +418,9 @@ Prefab 里除了 Sprite / Label / Widget / Layout，还有五类引擎组件。�
 
 `type` 不要用 `SPRITE_STENCIL`：那要给 `Mask` 再配一张 `Sprite` 当模板，项目里没有这种用法，引入就是两套并存。
 
-### ScrollView：三段式，少一层就滑不动
+### ScrollView：三段式，少一层就不裁剪
 
-2 处：`PanelLobby.lobbyMap`（横向）、`WidgetNewPlayer.roleListView`（纵向）。
+2 处：`PanelLobby.lobbyMap`（横向，content `imgMap` 2180×599 / view 1344×750）、`WidgetNewPlayer.roleListView`（纵向，content `roleList` 930×600 / view 950×500）。
 
 标准结构是三层：
 
@@ -405,11 +438,18 @@ ScrollView（挂 cc.ScrollView）
 | `inertia` | true（惯性滑动） |
 | `cancelInnerEvents` | **必须 true**，否则拖动列表时会触发子按钮的点击 |
 
-**现状两处能滚，但靠的是兜底。** `content` 字段都是空的，内容直接挂在 `view`（或 ScrollView 节点本身）下面。引擎会在 `view` 下按名字找 `content` 子节点，这个兜底**实测成立**——两个列表都能正常拖动。
+**`content` 在序列化 JSON 里叫 `_content`，值是 `{"__id__": N}`。** 2026-12-03 更正过一处错误：之前本文写"两处 `content` 都是空的、靠引擎按名字兜底"，实际是查成了 `content` 而漏了下划线——两处一直都有绑定，滚动一直是 `ScrollView` 正常驱动，不存在兜底。查 Prefab 字段时先确认序列化名。
 
-问题是它依赖"子节点正好叫 `content`"：改结构、中间加一层、换节点名，滚动立刻失效，而且失效时只是"拖不动"，不报错、不提示。`WidgetNewPlayer` 还把 `ScrollView` 与 `Mask` 挂在了同一节点，跟 `PanelLobby` 的父子分离结构不一致——两种都能跑，说明引擎容忍度高，但不能据此认为随便挂都行。
+现状：
 
-新增 ScrollView 按三段式建、`content` 用编辑器拖上去，不要依赖兜底。存量两处改动时一并调整，登记在第十七节。
+| Prefab | 三段式 | 问题 |
+|---|---|---|
+| `PanelLobby` | 完整 | 无 |
+| `WidgetNewPlayer` | **原缺 view 层** | `roleList` 直接挂在 ScrollView 节点下，没有 Mask，溢出内容会画到界面外。2026-12-03 补了 `view`（950×500，Mask + Graphics），`roleList` 移入，世界坐标零变化 |
+
+两处都没显式写 `_horizontal` / `_vertical`，走引擎默认（都为 true）。因为没有反方向的溢出内容，实际只沿一个方向动；新加滚动列表建议显式关掉不需要的方向，免得内容一超长就开始双向乱动。
+
+规则：新增 ScrollView 一律三段式，`_content` 用编辑器把节点拖上去；`Mask` 挂 `view`，不要和 `ScrollView` 同节点。
 
 ### BlockInputEvents：模态遮罩
 
@@ -430,6 +470,8 @@ ScrollView（挂 cc.ScrollView）
 ### ProgressBar：两种进度条别混
 
 引擎 `cc.ProgressBar` 4 处，`mode` 全部 `HORIZONTAL`、`barSprite` 都绑了（`WidgetCreateRoom`、`WidgetExpLine`、`WidgetPlayerInfo`、`PanelStart`）。
+
+`PanelStart` 这条是典型的"小图抻大图"：底图 86×22 抻到 1000×65，填充图 119×18 按进度在 0~980 之间变化，横向分别放大 11.6 倍和 8.2 倍。纯色圆角条这样拉，圆角会被拉成方角，**只有九宫格能保住四角**。2026-12-03 补了 border（6 / 4）。`WidgetCreateRoom.bar`（114×25 的图，按进度在更窄宽度内变）同样补了 border 6。
 
 项目里还有自定义的 `WidgetProgressBar`（`module/component/`），带 tween 平滑动画。分工：
 
@@ -497,7 +539,8 @@ Prefab 是 JSON 数组，但里面全是 `{"__id__": 数字}` 这种**数组下�
 - **一次只改一个界面**，一个提交不要带多个无关 Prefab
 - **`.prefab` 和 `.meta` 必须一起提交**。`.meta` 里的 uuid 是所有引用（含 `resourcesMap`、其他 Prefab 的嵌套实例、代码里的 `@property` 绑定）的锚，丢了 uuid，引用全断，图全白
 - **编辑器开着的时候不要让脚本改 Prefab**。编辑器内存里的是旧数据，保存时会覆盖你的改动
-- **不手改 Prefab JSON**，除非是批量脚本化改造（比如统一改 `sizeMode`）——那种情况也要先备份、改完用编辑器打开逐个确认，再提交
+- **不手改 Prefab JSON**，除非是批量脚本化改造（比如统一改 `sizeMode`、补分组壳）——那种情况也要先备份、改完用编辑器打开逐个确认，再提交
+- **脚本改完要能自证"没动视觉"**：对每个节点沿父链累加 `_lpos` 和 `_lscale`，算出世界坐标和世界尺寸，和改之前逐个比对。`PanelStart` 重构时 45 个节点跑出零差异，才敢往下走（见第四节）
 - 改完 Prefab，跑一次 `check-prefab.py` 和 `check-prefab-binding.py`，零硬错误再提交
 
 ## 十五、新增一个界面的动作清单（Prefab 侧）
@@ -527,8 +570,8 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 | 档 | 判据 | 当前 |
 |---|---|---|
 | 硬错误（退出码 1） | 根节点名不一致、根节点坐标/缩放非默认、同级重名、重复挂组件、Prefab 里有 Canvas/Camera、九宫格非 `CUSTOM`、Widget 父节点无 `UITransform` | **0 条** |
-| 告警 | 根节点缺 `UITransform`、Panel 尺寸不是设计分辨率、Panel 缺 `BlockInputEvents`、引擎默认节点名、Sprite 没图、放大拼尺寸、层级深度超 5 层、未登记 map、代码零引用 | **21 条** |
-| 提示 | 缩小拼尺寸（2x 图）、嵌套预制体覆盖项 > 10 | **14 条** |
+| 告警 | 根节点缺 `UITransform`、Panel 尺寸不是设计分辨率、Panel 缺 `BlockInputEvents`、引擎默认节点名、Sprite 没图、放大拼尺寸、层级深度超 5 层、未登记 map、代码零引用 | **11 条**（全部是放大拼尺寸 + 1 处动态赋图） |
+| 提示 | 缩小拼尺寸（2x 图）、嵌套预制体覆盖项 > 10 | **10 条** |
 
 **新提交的 Prefab 应该零硬错误。** 告警里"根节点缺 `UITransform`""未登记 map"两类也要清零——前者是隐患，后者是直接 throw。
 
@@ -540,7 +583,7 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 
 按处理方式分三类。**判据：会不会在运行时出错。**
 
-### 已处理（2026-12-02）
+### 已处理（2026-12-02 / 12-03）
 
 | 项 | 处理 |
 |---|---|
@@ -549,29 +592,31 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 | `WidgetCreateRoom` 重复挂 `WidgetPopupScaleClose` | 已删掉重复的那个（连对象带 `CompPrefabInfo` 一起删，下标重排后 141 → 139 个对象）。两个 tween 抢 `node.scale` 的隐患消除 |
 | `fouce` / `fouces` 拼错 | 7 个节点名、2 个字段、1 个覆盖路径、7 处 `getChildByName`、8 处方法调用全部改为 `focus`，见第四节 |
 | `WidgetPracticeSettle` 半成品孤岛 | 已删除。这个 Prefab 根节点没有组件、没有脚本、代码和场景零引用，6 个节点里只有 4 张切图。`.prefab` 和 `.meta` 一起删；上一轮临时补的那行 map 登记也撤回，条目数回到 160 |
+| `PanelStart` 重构（12-03） | 补根节点 `BlockInputEvents`；`WidgetLoginBox`/`WidgetProgressBar` 改 `loginBox`/`progressBar`；登录框 12 个平铺控件按 `decor`/`form`/`actions` 分组、`bg` 降为纯背景；4 处 `scale 0.5` 改实际尺寸；进度条补 border；2 个 Label 改 `SHRINK`。45 个节点的世界坐标/尺寸/显隐零差异，见第四节 |
+| 6 个根节点缺 `UITransform`（12-03） | 全部补齐。Panel 三个设 `1344×750`；`WidgetPlayerInfo` 按包围盒 389×167；`WidgetWaiting`、`WidgetNetworkError` 铺满全屏，设 `1344×750` |
+| 3 个 Panel 缺 `BlockInputEvents`（12-03） | `PanelRoom`、`PanelStartFight`、`PanelLobby` 已补，7 个 Panel 现在全挂 |
+| `SLICED` 缺 border（12-03） | `PanelArena.editBox` 补 `16/16/17/17`（胶囊图，左右需覆盖半圆）、`WidgetCreateRoom.bar` 补 `6`。两处都是会横向拉伸的场景 |
+| `WidgetNewPlayer` 缺 `view` 层（12-03） | 补 `view`（950×500，Mask + Graphics），`roleList` 移入，世界坐标零差异。原先没有裁剪，溢出内容会画到界面外 |
+| `WidgetFunctions.lstFunc` 占位间距（12-03） | `spacingX` 从 1200 改为 24。原来加第二个图标会直接排到屏幕外 |
 
 ### 建议尽快处理
 
-| 问题 | 位置 | 影响 |
-|---|---|---|
-| 4 个 Panel 缺 `BlockInputEvents` | `PanelRoom`、`PanelStartFight`、`PanelLobby`、`PanelStart` | 下层面板一旦有大范围点击，就会"点上面板触发下面板" |
+无。Prefab 侧硬错误和已知结构缺陷已清零，剩余告警只有下面两类需要美术资源。
 
 ### 保留：不影响运行
 
 | 问题 | 规模 | 为什么不动 |
 |---|---|---|
-| 根节点缺 `UITransform` | 6 个 Prefab | 现在子节点都没用 Widget，不出错。下次改这些界面时顺手补 |
-| Panel 根节点缺 `UITransform`，尺寸无从谈起 | `PanelLobby`、`PanelRoom`、`PanelStartFight` | 与上一行一起处理，补的时候尺寸设成 `1344×750` |
-| 放大拼尺寸 | 10 处（`imgStar1~5`、`bg`、`imgBg`、`imgSky`、`role`×2） | 清晰度损失，不是错。等美术出图时一起换 |
-| 缩小拼尺寸 | 17 处 | 2x 图的标准用法，可接受。只需注意同界面别混用 |
+| 放大拼尺寸 | 10 处（`imgStar1~5`、`bg`、`imgBg`、`imgSky`、`role`×2） | 清晰度损失，不是错。**只能等美术切目标尺寸的图**，脚本改不了——把节点改小视觉就变了 |
+| 缩小拼尺寸 | 10 处 | 2x 图的标准用法，可接受。只需注意同界面别混用 |
 | 节点坐标带小数 | 23 个节点 | 编辑器拖拽噪声（`0.3333`、`-1.2317`）。等比缩放下看不出差别 |
-| ScrollView 结构不标准 | 2 处（`PanelLobby.lobbyMap`、`WidgetNewPlayer.roleListView`） | `content` 未绑定，靠引擎按名字兜底，**实测能滑动**。但改结构或改节点名就会静默失效。`WidgetNewPlayer` 还把 `ScrollView` 与 `Mask` 挂同一节点。改动这两个界面时按第十一节的三段式一并调整 |
-| Mask 挂载位置不统一 | 4 处，四种位置 | 见第十一节。列表裁剪应统一挂 `view` 子节点；`PanelArena` 根节点那处**用途不明**，暂不动，新界面不要照抄 |
+| `PanelArena` 根节点全屏 `Mask` | 1 处 | 用途不明（作者已不记得）。全屏裁剪会连带影响 Widget 依赖父级 `UITransform` 的判定，**新界面不要照抄**；动这个界面时先确认它在挡什么 |
+| `WidgetFunc.imgIcon` 没有图 | 1 处 | 不是缺陷：`WidgetFunc.setIcon()` 在运行时赋 `spriteFrame`，Prefab 里留空是设计。`check-prefab` 的"Sprite 没图"告警对这一处属于预期 |
 
 ### 不打算做的
 
 - **不引入 Prefab 模板/生成器**：界面结构差异太大，模板化收益低，维护成本高
-- **不改存量层级**：`PanelBag` 46 个节点已经是整理过的状态，再拆只会增加一次性风险
+- **不为统一而改存量层级**：`PanelBag` 46 个节点已经是整理过的状态，纯粹为了"和别人一样"去拆它，风险大于收益。但改动某个界面时可以顺手按第四节补分组——`PanelStart` 就是这么做的，前提是先证明世界坐标零变化
 - **不给每个节点写脚本注释**：节点名 + 分组壳已经够表达结构
 
 ## 十八、常见现象 → 原因
@@ -580,7 +625,7 @@ python3 <workflow>/scripts/check-prefab-binding.py      # 绑定
 |---|---|---|
 | `create()` 返回 `undefined`，无报错 | 名字前缀不是 `Panel`/`Widget`/`Toast`，分发不到 | 文件名、根节点名、类名、map key 四者一致 |
 | `Resource key not found` | Prefab 没登记 `resourcesMap` | 跑 `check-prefab.py` 的"未登记"那条 |
-| 列表拖不动 | ScrollView 缺 `content`，或 `horizontal`/`vertical` 两个都为 false | 三段式结构 + 开一个方向 |
+| 列表拖不动 | ScrollView 的 `_content` 没绑（序列化名是 `_content`，不是 `content`），或 `horizontal`/`vertical` 都为 false | 三段式结构 + `_content` 拖引用 + 开一个方向 |
 | 拖列表时误触里面的按钮 | `cancelInnerEvents` 关掉了 | 设 true |
 | 弹窗打开后还能点后面的界面 | 遮罩层漏挂 `BlockInputEvents` | 每个 Modal 遮罩必挂 |
 | 输入框能粘贴超长文本 | `maxLength` 没设 | 按字段含义设一个上限 |

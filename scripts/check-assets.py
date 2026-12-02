@@ -226,14 +226,14 @@ def main():
         if prefix.upper() != mod.split("-", 1)[0].upper():
             warns.append(f"[前缀与目录不符] {p}{ext}  (目录 {mod})")
 
-    # 6. 无引用图片：不进 map、无 uuid 引用、不被 .fnt 引用、代码里没字面量
-    map_paths = set(resmap.values())
+    # 6. 无引用图片：无 uuid 引用、不被 .fnt 引用、代码和表里没有字面量
+    # 不能用"是否进 map"当判据——map 由工具全量生成，进了 map 不代表有人用
     orphans = []
     for p, (uid, ext) in sorted(assets.items()):
         if not p.startswith("images/"):
             continue
         base = p.rsplit("/", 1)[-1]
-        if p in map_paths or base in fnt:
+        if base in fnt:
             continue
         if uid and uid in uuids:
             continue

@@ -521,7 +521,7 @@ README 里那张图讲清了链路，这里只补三条「不该做」：
 
 ## 十二、动画与定时器
 
-项目里 8 处 `tween`、12 处 `schedule`、13 处 `setTimeout`，但**业务层没有一处 `schedule` / `setTimeout`**——这不是巧合，是两条规则被无意中遵守了。这一节把它们写明确。
+项目里 8 处 `tween`、12 处 `schedule`、13 处 `setTimeout`，全部留有引用可停；**业务层没有一处 `schedule` / `setTimeout`**——这不是巧合，是两条规则被无意中遵守了。这一节把它们写明确。
 
 ### tween 必须能停
 
@@ -736,7 +736,7 @@ for f in $(grep -rl "async " --include=*.ts module/); do
   echo "$(grep -c 'async ' $f) $(grep -c 'isValid' $f) $f"
 done | awk '$1>0 && $2==0 {print "  缺 isValid 检查:", $3}'
 
-# 3. 裸字符串事件名（基线 1 处）
+# 3. 裸字符串事件名（基线 0，增量应为 0）
 grep -rn "onEvent(\"" --include=*.ts module/ | wc -l
 
 # 4. 业务层直接调资源 API（应为 0）
@@ -745,10 +745,11 @@ grep -rn "resources\.load(" --include=*.ts module/ | wc -l
 # 5. @property 与 Prefab 的绑定是否完整（应为 0）
 python3 <workflow>/scripts/check-prefab-binding.py
 
-# 6. tween 没留引用，停不掉（基线 3 个文件，增量应为 0）
-grep -rl "tween(" --include=*.ts module/ | xargs grep -L "_tween"
+# 6. tween 没留引用，停不掉（基线 0，增量应为 0）
+# 判据是文件里有没有 Tween< 类型的字段，不是有没有名叫 _tween 的变量
+grep -rl "tween(" --include=*.ts module/ | xargs grep -L "Tween<"
 
-# 7. removeAllChildren，子组件 onDestroy 不触发（基线 2 处，增量应为 0）
+# 7. removeAllChildren，子组件 onDestroy 不触发（基线 0，增量应为 0）
 grep -rn "removeAllChildren()" --include=*.ts module/
 ```
 
@@ -770,7 +771,7 @@ grep -rn "removeAllChildren()" --include=*.ts module/
 
 按处理方式分三类。**判断标准：会不会在运行时崩。** 会崩的改，不崩的登记。
 
-### 已处理（2026-12-02）
+### 已处理（2026-12-02 / 12-03）
 
 | 项 | 处理 |
 |---|---|
@@ -778,6 +779,9 @@ grep -rn "removeAllChildren()" --include=*.ts module/
 | `@property` 类型/命名 8 处 | 已改为组件类型，Prefab 同步（见第四节） |
 | `WidgetWaiting.imgLoading` 未绑定 | 已补。代码声明了但 Prefab 里没这个 key，导致 `startRotate()` 第一句就 `return`——**等待圈从来没转过**，属于静默失效 |
 | `PanelStart` 字段名 `WidgetProgressBar` / `WidgetLoginBox` | 已改为 `progressBar` / `loginBox` |
+| tween 不留引用（12-03） | `WidgetPopupScale`、`WidgetPopupScaleClose`、`WidgetHoverScale`、`PanelArena.btnRefresh` 全部改成 `_tween` 字段 + 重播前 `stop()` + `onDestroy` 里 `stop()`。原来连点会叠出多条 tween 抢同一个 `scale` / `eulerAngles` |
+| `removeAllChildren`（12-03） | `PanelArena:77`、`PanelPracticeGame:103` 改 `destroyAllChildren`。原来节点被摘掉但没 `destroy`，组件 `onDestroy` 不触发，`Monitor` 的 hook 每刷新一次泄漏一次 |
+| 裸字符串事件名（12-03） | `PanelArena` 的 `"onCreateRoom"` 移进 `defines.ts`，常量值保持原字符串不变 |
 
 ### 保留：预留接口，不要删
 
@@ -801,9 +805,6 @@ grep -rn "removeAllChildren()" --include=*.ts module/
 | 空 `update()` | 24 处 | 纯噪声。改动那些文件时顺手删 |
 | Tab 缩进 | `Heartbeat.ts`、`ResourceManager.ts`、`utils.ts` | 3 个文件，下次改动时顺手转空格 |
 | `console` 与 `Logger` 混用 | `module` 下 6 处 | 两者都允许，不算问题；只在同一文件内保持统一 |
-| 裸字符串事件名 | 1 处（`PanelArena` 的 `onEvent("onCreateRoom")`） | 单点，改动时顺手挪进 `defines.ts` |
-| tween 不留引用 | `WidgetPopupScale`、`WidgetPopupScaleClose`、`WidgetHoverScale` | 三个都是"播完就停"的短动画，重复触发概率低；改的时候补 `_tween` 字段 |
-| `removeAllChildren` | 2 处（`PanelArena:77`、`PanelPracticeGame:103`） | 当前是"清空后立刻重建"，旧节点上的 hook 会累积；改动这两个界面时换成 `destroyAllChildren` |
 | `MapGenerator` 位置 | `core/common/MapGenerator.ts` | 已注册进 `Box` 当全局服务，移走要改 `GameInit` 和两处调用。新增算法别照抄这个位置 |
 
 ### 不打算做的
